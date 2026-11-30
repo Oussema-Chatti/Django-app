@@ -10,4 +10,5 @@ urlpatterns = [
     path("transactions/", views.create_transaction, name="transaction_create"),
     path("transactions/<int:pk>/delete/", views.delete_transaction, name="transaction_delete"),
     path("transactions/export/", views.export_transactions_csv, name="transaction_export"),
+    path("health/", views.health_view, name="health"),
 ]

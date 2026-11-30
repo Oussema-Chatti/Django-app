@@ -7,15 +7,25 @@ from decimal import Decimal
 
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
+from django.db import DatabaseError, connection
 from django.db.models import Q, Sum
-from django.http import HttpResponse, HttpResponseBadRequest
+from django.http import HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
-from django.views.decorators.http import require_http_methods, require_POST
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from .forms import BudgetForm, SignUpForm, TransactionForm
 from .models import Budget, Category, Transaction
 
+
+@require_GET
+def health_view(request):
+    try:
+        connection.ensure_connection()
+    except DatabaseError:
+        return JsonResponse({"status": "unavailable"}, status=503)
+
+    return JsonResponse({"status": "ok"})
 
 DEFAULT_CATEGORIES = (
     (Category.Type.INCOME, "Salary"),
