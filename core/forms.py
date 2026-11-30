@@ -1,0 +1,116 @@
+from datetime import date
+from decimal import Decimal
+
+from django import forms
+from django.contrib.auth import get_user_model
+from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
+
+from .models import Budget, Category, Transaction
+
+
+class StyledAuthenticationForm(AuthenticationForm):
+    username = forms.CharField(
+        widget=forms.TextInput(
+            attrs={
+                "class": "field mt-1",
+                "autofocus": True,
+                "autocomplete": "username",
+                "placeholder": "Your username",
+            }
+        )
+    )
+    password = forms.CharField(
+        widget=forms.PasswordInput(
+            attrs={
+                "class": "field mt-1",
+                "autocomplete": "current-password",
+                "placeholder": "Your password",
+            }
+        )
+    )
+
+
+class SignUpForm(UserCreationForm):
+    email = forms.EmailField(
+        required=False,
+        widget=forms.EmailInput(
+            attrs={"class": "field", "placeholder": "you@example.com"}
+        ),
+    )
+
+    class Meta(UserCreationForm.Meta):
+        model = get_user_model()
+        fields = ("username", "email")
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for field in self.fields.values():
+            field.widget.attrs.update({"class": "field"})
+
+
+class BudgetForm(forms.ModelForm):
+    month = forms.CharField(
+        label="Budget month",
+        widget=forms.TextInput(attrs={"class": "field", "type": "month"}),
+    )
+
+    class Meta:
+        model = Budget
+        fields = ["category", "monthly_limit", "month"]
+        widgets = {
+            "monthly_limit": forms.NumberInput(
+                attrs={
+                    "class": "field",
+                    "step": "0.01",
+                    "min": "0.01",
+                    "placeholder": "e.g. 500.00",
+                }
+            )
+        }
+        labels = {
+            "category": "Expense category",
+            "monthly_limit": "Monthly limit",
+        }
+
+    def __init__(self, *args, user, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["category"].queryset = Category.objects.filter(user=user, type=Category.Type.EXPENSE)
+        self.fields["category"].widget.attrs["class"] = "field"
+        self.fields["monthly_limit"].min_value = Decimal("0.01")
+        initial_month = self.initial.get("month") or date.today().replace(day=1)
+        self.initial["month"] = initial_month.strftime("%Y-%m")
+
+    def clean_month(self):
+        value = self.cleaned_data["month"]
+        try:
+            year, month = map(int, value.split("-"))
+            return date(year, month, 1)
+        except (ValueError, AttributeError):
+            raise forms.ValidationError("Choose a valid budget month.")
+
+
+class TransactionForm(forms.ModelForm):
+    class Meta:
+        model = Transaction
+        fields = ["category", "amount", "date", "description"]
+        widgets = {
+            "category": forms.Select(attrs={"class": "field"}),
+            "amount": forms.NumberInput(attrs={"class": "field", "step": "0.01", "min": "0.01"}),
+            "date": forms.DateInput(attrs={"class": "field", "type": "date"}),
+            "description": forms.TextInput(attrs={"class": "field", "placeholder": "Optional note"}),
+        }
+
+    def __init__(self, *args, user, category_type=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.user = user
+        self.fields["category"].queryset = Category.objects.filter(user=user)
+        if category_type:
+            self.fields["category"].queryset = self.fields["category"].queryset.filter(type=category_type)
+            self.fields["category"].label = "Income category" if category_type == Category.Type.INCOME else "Expense category"
+
+    def save(self, commit=True):
+        transaction = super().save(commit=False)
+        transaction.user = self.user
+        if commit:
+            transaction.save()
+        return transaction

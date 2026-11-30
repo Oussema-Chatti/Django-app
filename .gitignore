@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Local settings and credentials
+.env
+.env.*
+!.env.example
+
+# Local database and uploaded/generated files
+*.sqlite3
+db.sqlite3
+media/
+staticfiles/
+
+# Editor and operating system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

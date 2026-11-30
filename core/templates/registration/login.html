@@ -1,0 +1,26 @@
+{% extends "core/base.html" %}
+{% block title %}Log in · Fintrack{% endblock %}
+{% block content %}
+<div class="mx-auto grid max-w-4xl overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-lg md:grid-cols-2">
+  <aside class="relative hidden overflow-hidden bg-[#121a35] p-10 text-white md:flex md:flex-col md:justify-between">
+    <div class="absolute -right-20 -top-20 h-64 w-64 rounded-full bg-indigo-500/30 blur-3xl"></div>
+    <a class="relative flex items-center gap-2 font-bold" href="{% url 'landing' %}"><span class="grid h-8 w-8 place-items-center rounded-full bg-gradient-to-br from-indigo-500 to-teal-400">◈</span> Fintrack</a>
+    <div class="relative py-10"><p class="text-sm font-semibold uppercase tracking-[.2em] text-teal-300">Welcome back</p><h1 class="mt-4 text-4xl font-bold leading-tight">Your money,<br>in a clearer picture.</h1><p class="mt-4 leading-7 text-slate-300">Sign in to pick up where you left off and keep your finances moving forward.</p></div>
+    <p class="relative text-sm text-slate-400">A calmer way to manage your money.</p>
+  </aside>
+  <section class="p-7 sm:p-10 lg:p-12">
+    <div class="mb-8 md:hidden"><span class="text-sm font-bold uppercase tracking-widest text-indigo-600">Fintrack</span></div>
+    <p class="text-sm font-semibold uppercase tracking-widest text-indigo-600">Your dashboard is waiting</p>
+    <h2 class="mt-2 text-3xl font-bold tracking-tight text-slate-900">Welcome back</h2>
+    <p class="mt-2 text-slate-500">Sign in to see your income, spending, and budgets.</p>
+    {% if form.errors %}<div role="alert" class="mt-5 rounded-xl border border-rose-100 bg-rose-50 px-4 py-3 text-sm text-rose-700">The username or password wasn’t recognized. Please try again.</div>{% endif %}
+    <form method="post" class="mt-7 space-y-5">{% csrf_token %}
+      {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+      {% for field in form %}<div><label class="block text-sm font-semibold text-slate-700" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% for error in field.errors %}<p class="mt-1.5 text-sm text-rose-600">{{ error }}</p>{% endfor %}</div>{% endfor %}
+      <button class="btn w-full bg-indigo-600 !py-3 text-base text-white shadow-sm hover:bg-indigo-700">Log in <span class="ml-2">→</span></button>
+    </form>
+    <p class="mt-6 text-center text-sm text-slate-500">New to Fintrack? <a class="font-semibold text-indigo-700 hover:underline" href="{% url 'signup' %}">Create an account</a></p>
+    <a class="mt-6 block text-center text-sm text-slate-500 hover:text-indigo-700" href="{% url 'landing' %}">← Back to home</a>
+  </section>
+</div>
+{% endblock %}

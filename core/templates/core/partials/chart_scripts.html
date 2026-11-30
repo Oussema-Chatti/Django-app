@@ -1,0 +1,30 @@
+<script>
+  (function () {
+    if (window.financeCharts) window.financeCharts.forEach(chart => chart.destroy());
+    const spendingEl = document.getElementById('spending-chart');
+    const trendEl = document.getElementById('trend-chart');
+    const spendingNode = document.getElementById('spending-chart-data');
+    const trendNode = document.getElementById('trend-chart-data');
+    if (!spendingEl || !trendEl || !spendingNode || !trendNode || !window.Chart) return;
+    const spending = JSON.parse(spendingNode.textContent);
+    const trend = JSON.parse(trendNode.textContent);
+    const isFrench = document.documentElement.lang === 'fr';
+    const translatedMonths = {Jan:'janv.',Feb:'févr.',Mar:'mars',Apr:'avr.',May:'mai',Jun:'juin',Jul:'juil.',Aug:'août',Sep:'sept.',Oct:'oct.',Nov:'nov.',Dec:'déc.'};
+    if (isFrench) trend.labels = trend.labels.map(label => translatedMonths[label] || label);
+    const colors = ['#6366f1','#14b8a6','#f59e0b','#f43f5e','#8b5cf6','#06b6d4','#84cc16','#f97316'];
+    window.financeCharts = [
+      new Chart(spendingEl, {type:'doughnut', data:{labels:spending.labels,datasets:[{data:spending.values,backgroundColor:colors,borderWidth:0}]}, options:{responsive:true,maintainAspectRatio:true,plugins:{legend:{position:'bottom'}}}}),
+      new Chart(trendEl, {type:'bar', data:{labels:trend.labels,datasets:[{label:isFrench?'Revenus':'Income',data:trend.income,backgroundColor:'#10b981',borderRadius:5},{label:isFrench?'Dépenses':'Expenses',data:trend.expenses,backgroundColor:'#f43f5e',borderRadius:5}]}, options:{responsive:true,maintainAspectRatio:false,scales:{y:{beginAtZero:true}},plugins:{legend:{position:'bottom'}}}})
+    ];
+    window.updateFintrackCharts = function (language) {
+      const french = language === 'fr';
+      const monthNames = french ? {Jan:'janv.',Feb:'févr.',Mar:'mars',Apr:'avr.',May:'mai',Jun:'juin',Jul:'juil.',Aug:'août',Sep:'sept.',Oct:'oct.',Nov:'nov.',Dec:'déc.'} : { 'janv.':'Jan','févr.':'Feb','mars':'Mar','avr.':'Apr','mai':'May','juin':'Jun','juil.':'Jul','août':'Aug','sept.':'Sep','oct.':'Oct','nov.':'Nov','déc.':'Dec' };
+      const chart = window.financeCharts && window.financeCharts[1];
+      if (!chart) return;
+      chart.data.labels = chart.data.labels.map(label => monthNames[label] || label);
+      chart.data.datasets[0].label = french ? 'Revenus' : 'Income';
+      chart.data.datasets[1].label = french ? 'Dépenses' : 'Expenses';
+      chart.update();
+    };
+  })();
+</script>

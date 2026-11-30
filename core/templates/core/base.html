@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Finance Tracker{% endblock %}</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/htmx.org@2.0.4"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <style>
+    body { background:#f6f7fb; color:#172033; }
+    .field { width:100%; border:1px solid #dbe1ea; border-radius:.65rem; padding:.65rem .8rem; background:white; }
+    .field:focus { outline:2px solid #a5b4fc; border-color:#818cf8; }
+    .btn { display:inline-flex; align-items:center; justify-content:center; border-radius:.65rem; padding:.65rem 1rem; font-weight:600; transition:transform .15s ease, box-shadow .15s ease, background-color .15s ease; }
+    .btn:hover { transform:translateY(-1px); box-shadow:0 5px 14px rgba(15,23,42,.12); }
+    .btn:active { transform:translateY(0) scale(.98); }
+    a:focus-visible, button:focus-visible { outline:3px solid #818cf8; outline-offset:3px; }
+    .nav-active { color:#059669 !important; }
+    .marketing-nav-link { position:relative; transition:color .15s ease, background-color .15s ease; }
+    .marketing-nav-link.nav-active::after { content:""; position:absolute; left:0; right:0; bottom:-14px; height:2px; background:#10b981; }
+    @media (max-width:1023px) { .marketing-nav-link.nav-active { background:#ecfdf5; border-radius:.5rem; } .marketing-nav-link.nav-active::after { display:none; } }
+  </style>
+</head>
+<body class="min-h-screen">
+  {% if user.is_authenticated %}
+  <nav class="border-b border-slate-200 bg-white">
+    <div class="mx-auto flex max-w-7xl items-center justify-between px-5 py-4">
+      <a class="text-lg font-bold tracking-tight" href="{% url 'dashboard' %}"><span class="text-indigo-600">◈</span> Fintrack</a>
+      <div class="flex items-center gap-5 text-sm"><a class="relative py-2 font-semibold {% if request.resolver_match.url_name == 'dashboard' or request.resolver_match.url_name == 'income_create' %}nav-active after:absolute after:-bottom-4 after:left-0 after:h-0.5 after:w-full after:bg-emerald-500{% else %}text-slate-600 hover:text-indigo-700{% endif %}" href="{% url 'dashboard' %}" {% if request.resolver_match.url_name == 'dashboard' or request.resolver_match.url_name == 'income_create' %}aria-current="page"{% endif %}>Dashboard</a><a class="relative py-2 font-semibold {% if request.resolver_match.url_name == 'budgets' %}nav-active after:absolute after:-bottom-4 after:left-0 after:h-0.5 after:w-full after:bg-emerald-500{% else %}text-slate-600 hover:text-indigo-700{% endif %}" href="{% url 'budgets' %}" {% if request.resolver_match.url_name == 'budgets' %}aria-current="page"{% endif %}>Budgets</a><span class="hidden text-slate-500 sm:inline">{{ user.get_username }}</span><form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="font-medium text-slate-600 hover:text-slate-950">Log out</button></form></div>
+    </div>
+  </nav>
+  {% else %}
+  <header class="sticky top-0 z-40 border-b border-white/60 bg-white/80 backdrop-blur-xl">
+    <nav class="mx-auto flex max-w-7xl items-center justify-between gap-5 px-5 py-3.5" aria-label="Main navigation">
+      <a class="flex shrink-0 items-center gap-2 text-xl font-bold tracking-tight text-slate-900" href="{% url 'landing' %}"><span class="grid h-8 w-8 place-items-center rounded-full bg-gradient-to-br from-indigo-500 to-teal-400 text-sm text-white">◈</span>Fintrack</a>
+      <div class="hidden items-center gap-7 text-sm font-medium text-slate-600 lg:flex">
+        <details class="group relative"><summary class="marketing-nav-link flex cursor-pointer list-none items-center gap-1 hover:text-slate-950" data-section-link="features">Features <span class="text-xs transition group-open:rotate-180">⌄</span></summary><div class="absolute left-0 top-full mt-4 w-56 rounded-2xl border border-slate-100 bg-white p-2 shadow-xl"><a class="block rounded-xl px-3 py-2.5 hover:bg-slate-50 hover:text-indigo-700" href="{% url 'landing' %}#features">Spending overview</a><a class="block rounded-xl px-3 py-2.5 hover:bg-slate-50 hover:text-indigo-700" href="{% url 'landing' %}#features">Budget tracking</a><a class="block rounded-xl px-3 py-2.5 hover:bg-slate-50 hover:text-indigo-700" href="{% url 'landing' %}#features">Transaction history</a></div></details>
+        <a class="marketing-nav-link hover:text-slate-950" data-section-link="pricing" href="{% url 'landing' %}#pricing">Pricing</a>
+        <a class="hover:text-slate-950" href="{% url 'landing' %}#help">Banks</a>
+        <a class="marketing-nav-link hover:text-slate-950" data-section-link="insights" href="{% url 'landing' %}#insights">Finance hub</a>
+        <a class="marketing-nav-link hover:text-slate-950" data-section-link="money-notes" href="{% url 'landing' %}#money-notes">Blog</a>
+        <a class="marketing-nav-link hover:text-slate-950" data-section-link="help" href="{% url 'landing' %}#help">Help</a>
+      </div>
+      <div class="hidden shrink-0 items-center gap-5 text-sm font-semibold lg:flex"><a class="text-slate-700 hover:text-slate-950" href="{% url 'login' %}">Log in</a><a class="btn rounded-full bg-emerald-500 !px-5 !py-2.5 text-white shadow-sm hover:bg-emerald-600" href="{% url 'signup' %}">Open the app <span class="ml-2">↗</span></a></div>
+      <details class="group relative lg:hidden"><summary class="grid h-10 w-10 cursor-pointer list-none place-items-center rounded-xl border border-slate-200 text-xl text-slate-700">☰</summary><div class="absolute right-0 top-full mt-3 w-64 rounded-2xl border border-slate-100 bg-white p-3 shadow-xl"><a class="marketing-nav-link block rounded-lg px-3 py-2.5 text-sm font-medium hover:bg-slate-50" data-section-link="features" href="{% url 'landing' %}#features">Features</a><a class="marketing-nav-link block rounded-lg px-3 py-2.5 text-sm font-medium hover:bg-slate-50" data-section-link="pricing" href="{% url 'landing' %}#pricing">Pricing</a><a class="block rounded-lg px-3 py-2.5 text-sm font-medium hover:bg-slate-50" href="{% url 'landing' %}#help">Banks</a><a class="marketing-nav-link block rounded-lg px-3 py-2.5 text-sm font-medium hover:bg-slate-50" data-section-link="insights" href="{% url 'landing' %}#insights">Finance hub</a><a class="marketing-nav-link block rounded-lg px-3 py-2.5 text-sm font-medium hover:bg-slate-50" data-section-link="money-notes" href="{% url 'landing' %}#money-notes">Blog</a><a class="marketing-nav-link block rounded-lg px-3 py-2.5 text-sm font-medium hover:bg-slate-50" data-section-link="help" href="{% url 'landing' %}#help">Help</a><div class="my-2 border-t border-slate-100"></div><a class="block rounded-lg px-3 py-2.5 text-sm font-semibold text-slate-700" href="{% url 'login' %}">Log in</a><a class="btn mt-1 block rounded-xl bg-emerald-500 px-3 py-2.5 text-center text-sm font-bold text-white" href="{% url 'signup' %}">Open the app</a></div></details>
+    </nav>
+  </header>
+  {% endif %}
+  <main class="mx-auto max-w-7xl px-5 py-8">{% block content %}{% endblock %}</main>
+  <script>
+    document.body.addEventListener('htmx:configRequest', function (event) {
+      const token = document.querySelector('[name=csrfmiddlewaretoken]')?.value;
+      if (token) event.detail.headers['X-CSRFToken'] = token;
+    });
+  </script>
+  <script>
+    (() => {
+      const links = [...document.querySelectorAll('[data-section-link]')];
+      const sections = [...new Set(links.map(link => document.getElementById(link.dataset.sectionLink)).filter(Boolean))];
+      if (!links.length || !sections.length) return;
+      sections.sort((a, b) => a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
+      const update = () => {
+        const current = sections.filter(section => {
+          const bounds = section.getBoundingClientRect();
+          return bounds.top <= 220 && bounds.bottom > 90;
+        }).at(-1);
+        links.forEach(link => {
+          const active = current && link.dataset.sectionLink === current.id;
+          link.classList.toggle('nav-active', Boolean(active));
+          if (active) link.setAttribute('aria-current', 'location');
+          else link.removeAttribute('aria-current');
+        });
+      };
+      document.addEventListener('scroll', update, {passive:true});
+      window.addEventListener('hashchange', update);
+      update();
+    })();
+  </script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>
