@@ -132,3 +132,12 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "dashboard"
 LOGOUT_REDIRECT_URL = "login"
+
+ENABLE_BANKING_APP_ID = os.environ.get("ENABLE_BANKING_APP_ID", "")
+ENABLE_BANKING_PRIVATE_KEY_B64 = os.environ.get(
+    "ENABLE_BANKING_PRIVATE_KEY_B64", ""
+)
+ENABLE_BANKING_REDIRECT_URL = os.environ.get(
+    "ENABLE_BANKING_REDIRECT_URL",
+    "http://127.0.0.1:8000/banks/callback/",
+)

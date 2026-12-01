@@ -10,5 +10,10 @@ urlpatterns = [
     path("transactions/", views.create_transaction, name="transaction_create"),
     path("transactions/<int:pk>/delete/", views.delete_transaction, name="transaction_delete"),
     path("transactions/export/", views.export_transactions_csv, name="transaction_export"),
+    path("banks/", views.bank_connections_view, name="bank_connections"),
+    path("banks/connect/", views.bank_connect_view, name="bank_connect"),
+    path("banks/callback/", views.bank_callback_view, name="bank_callback"),
+    path("banks/<int:pk>/sync/", views.bank_sync_view, name="bank_sync"),
+    path("banks/<int:pk>/disconnect/", views.bank_disconnect_view, name="bank_disconnect"),
     path("health/", views.health_view, name="health"),
 ]

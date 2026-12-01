@@ -1,5 +1,12 @@
 from django.contrib import admin
-from .models import Budget, Category, Transaction
+from .models import (
+    BankAccount,
+    BankConnection,
+    BankTransaction,
+    Budget,
+    Category,
+    Transaction,
+)
 
 
 @admin.register(Category)
@@ -24,3 +31,30 @@ class TransactionAdmin(admin.ModelAdmin):
     search_fields = ("description", "category__name", "user__username")
     date_hierarchy = "date"
     list_select_related = ("user", "category")
+
+
+@admin.register(BankConnection)
+class BankConnectionAdmin(admin.ModelAdmin):
+    list_display = ("bank_name", "country", "user", "status", "created_at", "last_synced_at")
+    list_filter = ("status", "country")
+    search_fields = ("bank_name", "user__username")
+    list_select_related = ("user",)
+    readonly_fields = ("session_id",)
+
+
+@admin.register(BankAccount)
+class BankAccountAdmin(admin.ModelAdmin):
+    list_display = ("name", "connection", "currency")
+    search_fields = ("name", "connection__bank_name", "connection__user__username")
+    list_select_related = ("connection", "connection__user")
+    readonly_fields = ("account_uid", "identification_hash")
+
+
+@admin.register(BankTransaction)
+class BankTransactionAdmin(admin.ModelAdmin):
+    list_display = ("booked_on", "account", "direction", "amount", "currency", "description")
+    list_filter = ("direction", "currency", "booked_on")
+    search_fields = ("description", "account__name", "account__connection__bank_name")
+    date_hierarchy = "booked_on"
+    list_select_related = ("account", "account__connection")
+    readonly_fields = ("external_id",)

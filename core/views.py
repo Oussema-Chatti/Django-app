@@ -2,20 +2,35 @@
 
 import calendar
 import csv
+import hmac
+import re
+import secrets
 from datetime import date
 from decimal import Decimal
 
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.db import DatabaseError, connection
+from django.db import transaction as db_transaction
 from django.db.models import Q, Sum
+from django.contrib import messages
 from django.http import HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
+from .bank_forms import BankConnectForm
+from .bank_sync import sync_connection
+from .enable_banking import (
+    EnableBankingError,
+    create_session,
+    delete_session,
+    is_configured,
+    list_aspsps,
+    start_authorization,
+)
 from .forms import BudgetForm, SignUpForm, TransactionForm
-from .models import Budget, Category, Transaction
+from .models import BankAccount, BankConnection, BankTransaction, Budget, Category, Transaction
 
 
 @require_GET
@@ -381,3 +396,199 @@ def export_transactions_csv(request):
             ]
         )
     return response
+
+
+def _bank_page_context(user, *, country="FI", form=None, bank_error=""):
+    connections = BankConnection.objects.filter(user=user).prefetch_related("accounts")
+    imported_transactions = BankTransaction.objects.filter(
+        account__connection__user=user
+    ).select_related("account", "account__connection")[:100]
+    context = {
+        "bank_form": form or BankConnectForm(initial={"country": country}),
+        "bank_connections": connections,
+        "imported_transactions": imported_transactions,
+        "bank_api_configured": is_configured(),
+        "aspsps": [],
+        "bank_error": bank_error,
+        "country": country,
+    }
+    if is_configured() and re.fullmatch(r"[A-Z]{2}", country):
+        try:
+            context["aspsps"] = list_aspsps(country)
+        except EnableBankingError as exc:
+            context["bank_error"] = str(exc)
+    return context
+
+
+@login_required
+@require_GET
+def bank_connections_view(request):
+    country = request.GET.get("country", "FI").strip().upper()
+    if not re.fullmatch(r"[A-Z]{2}", country):
+        country = "FI"
+    context = _bank_page_context(request.user, country=country)
+    return render(request, "core/banks.html", context)
+
+
+@login_required
+@require_POST
+def bank_connect_view(request):
+    if not is_configured():
+        messages.error(request, "Configure the Enable Banking sandbox values in .env first.")
+        return redirect("bank_connections")
+
+    form = BankConnectForm(request.POST)
+    country = request.POST.get("country", "FI").strip().upper()
+    if not form.is_valid():
+        return render(
+            request,
+            "core/banks.html",
+            _bank_page_context(request.user, country=country, form=form),
+            status=400,
+        )
+
+    country = form.cleaned_data["country"]
+    bank_name = form.cleaned_data["bank_name"]
+    try:
+        banks = list_aspsps(country)
+        selected = next(
+            (bank for bank in banks if bank.get("name") == bank_name),
+            None,
+        )
+        if selected is None:
+            form.add_error("bank_name", "Choose a bank returned by the sandbox list.")
+            return render(
+                request,
+                "core/banks.html",
+                _bank_page_context(request.user, country=country, form=form),
+                status=400,
+            )
+
+        state = secrets.token_urlsafe(32)
+        request.session["enable_banking_pending"] = {
+            "state": state,
+            "bank_name": bank_name,
+            "country": country,
+        }
+        authorization_url = start_authorization(
+            bank_name=bank_name,
+            country=country,
+            state=state,
+        )
+    except EnableBankingError as exc:
+        messages.error(request, str(exc))
+        return redirect("bank_connections")
+
+    return redirect(authorization_url)
+
+
+@login_required
+@require_GET
+def bank_callback_view(request):
+    pending = request.session.pop("enable_banking_pending", None)
+    returned_state = request.GET.get("state", "")
+    if (
+        not pending
+        or not returned_state
+        or not hmac.compare_digest(pending.get("state", ""), returned_state)
+    ):
+        messages.error(request, "The bank authorization expired or could not be verified. Please try again.")
+        return redirect("bank_connections")
+
+    if request.GET.get("error"):
+        messages.info(request, "Bank authorization was cancelled or declined.")
+        return redirect("bank_connections")
+
+    code = request.GET.get("code", "")
+    if not code:
+        messages.error(request, "Enable Banking did not return an authorization code.")
+        return redirect("bank_connections")
+
+    try:
+        session_data = create_session(code)
+        session_id = session_data.get("session_id")
+        accounts = session_data.get("accounts") or []
+        if not session_id or not accounts:
+            raise EnableBankingError("The authorized session did not include an account.")
+
+        with db_transaction.atomic():
+            bank_connection = BankConnection.objects.create(
+                user=request.user,
+                session_id=session_id,
+                bank_name=pending["bank_name"],
+                country=pending["country"],
+            )
+            for account_data in accounts:
+                account_name = account_data.get("name")
+                if not isinstance(account_name, str):
+                    account_name = ""
+                currency = account_data.get("currency")
+                if not isinstance(currency, str):
+                    currency = ""
+                identification_hash = account_data.get("identification_hash")
+                if not isinstance(identification_hash, str):
+                    identification_hash = ""
+                uid = account_data.get("uid")
+                if not uid:
+                    continue
+                BankAccount.objects.create(
+                    connection=bank_connection,
+                    account_uid=uid,
+                    identification_hash=identification_hash[:255],
+                    name=account_name[:150],
+                    currency=currency[:3],
+                )
+            if not bank_connection.accounts.exists():
+                raise EnableBankingError("The authorized session had no usable account identifiers.")
+    except EnableBankingError as exc:
+        messages.error(request, str(exc))
+        return redirect("bank_connections")
+
+    try:
+        created, updated = sync_connection(bank_connection)
+        messages.success(
+            request,
+            f"Bank connected. Imported {created} new transactions ({updated} refreshed).",
+        )
+    except EnableBankingError as exc:
+        messages.warning(request, f"Bank connected, but the first import did not finish: {exc}")
+    return redirect("bank_connections")
+
+
+@login_required
+@require_POST
+def bank_sync_view(request, pk):
+    bank_connection = get_object_or_404(
+        BankConnection,
+        pk=pk,
+        user=request.user,
+        status="active",
+    )
+    try:
+        created, updated = sync_connection(bank_connection)
+        messages.success(
+            request,
+            f"Sync complete: {created} new transactions, {updated} refreshed.",
+        )
+    except EnableBankingError as exc:
+        messages.error(request, f"Could not sync this bank connection: {exc}")
+    return redirect("bank_connections")
+
+
+@login_required
+@require_POST
+def bank_disconnect_view(request, pk):
+    bank_connection = get_object_or_404(
+        BankConnection,
+        pk=pk,
+        user=request.user,
+        status="active",
+    )
+    try:
+        delete_session(bank_connection.session_id)
+    except EnableBankingError as exc:
+        messages.warning(request, f"The local connection was closed; provider revocation returned an error: {exc}")
+    bank_connection.status = "disconnected"
+    bank_connection.save(update_fields=["status"])
+    messages.info(request, "Bank connection closed. Previously imported transactions were kept.")
+    return redirect("bank_connections")

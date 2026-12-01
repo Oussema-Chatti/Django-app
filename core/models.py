@@ -74,3 +74,90 @@ class Transaction(models.Model):
 
     def __str__(self):
         return f"{self.date}: {self.category.name} {self.amount}"
+
+
+class BankConnection(models.Model):
+    """An Enable Banking account-information session owned by one user."""
+
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Active"
+        DISCONNECTED = "disconnected", "Disconnected"
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="bank_connections",
+    )
+    session_id = models.CharField(max_length=255, unique=True)
+    bank_name = models.CharField(max_length=150)
+    country = models.CharField(max_length=2)
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.ACTIVE,
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_synced_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.bank_name} ({self.country}) — {self.user}"
+
+
+class BankAccount(models.Model):
+    """Minimal account reference needed to fetch transactions in the session."""
+
+    connection = models.ForeignKey(
+        BankConnection,
+        on_delete=models.CASCADE,
+        related_name="accounts",
+    )
+    account_uid = models.CharField(max_length=255)
+    identification_hash = models.CharField(max_length=255, blank=True)
+    name = models.CharField(max_length=150, blank=True)
+    currency = models.CharField(max_length=3, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["connection", "account_uid"],
+                name="unique_bank_account_per_connection",
+            )
+        ]
+
+    def __str__(self):
+        return self.name or f"Account {self.account_uid[:8]}"
+
+
+class BankTransaction(models.Model):
+    """Imported record kept separate from manually categorized transactions."""
+
+    class Direction(models.TextChoices):
+        CREDIT = "CRDT", "Credit"
+        DEBIT = "DBIT", "Debit"
+
+    account = models.ForeignKey(
+        BankAccount,
+        on_delete=models.CASCADE,
+        related_name="transactions",
+    )
+    external_id = models.CharField(max_length=255)
+    amount = models.DecimalField(max_digits=16, decimal_places=4)
+    currency = models.CharField(max_length=3)
+    direction = models.CharField(max_length=4, choices=Direction.choices)
+    booked_on = models.DateField()
+    description = models.CharField(max_length=255, blank=True)
+
+    class Meta:
+        ordering = ["-booked_on", "-pk"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["account", "external_id"],
+                name="unique_imported_transaction_per_account",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.booked_on}: {self.direction} {self.amount} {self.currency}"
