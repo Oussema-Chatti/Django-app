@@ -5,6 +5,7 @@ __pycache__/
 
 # Virtual environments
 .venv/
+.venv-ansible/
 venv/
 env/
 
@@ -18,6 +19,7 @@ env/
 db.sqlite3
 media/
 staticfiles/
+deploy/ansible/.secrets/
 
 # Editor and operating system files
 .vscode/

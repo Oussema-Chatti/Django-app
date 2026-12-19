@@ -9,5 +9,11 @@ __pycache__
 !.env.example
 staticfiles
 media
+mobile/node_modules
+mobile/.expo
+mobile/dist
+mobile/web-build
+node_modules
+*.tsbuildinfo
 .vscode
 .idea

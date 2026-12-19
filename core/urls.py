@@ -7,6 +7,8 @@ urlpatterns = [
     path("budgets/", views.budgets_view, name="budgets"),
     path("transactions/income/", views.income_view, name="income_create"),
     path("signup/", views.signup_view, name="signup"),
+    path("verify-email/", views.verify_email_view, name="verify_email"),
+    path("verify-email/resend/", views.resend_email_otp_view, name="resend_email_otp"),
     path("transactions/", views.create_transaction, name="transaction_create"),
     path("transactions/<int:pk>/delete/", views.delete_transaction, name="transaction_delete"),
     path("transactions/export/", views.export_transactions_csv, name="transaction_export"),
@@ -16,4 +18,5 @@ urlpatterns = [
     path("banks/<int:pk>/sync/", views.bank_sync_view, name="bank_sync"),
     path("banks/<int:pk>/disconnect/", views.bank_disconnect_view, name="bank_disconnect"),
     path("health/", views.health_view, name="health"),
+    path("health/live/", views.liveness_view, name="health_live"),
 ]

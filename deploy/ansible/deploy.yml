@@ -1,0 +1,150 @@
+---
+- name: Build and deploy Fintrack to the local Kubernetes cluster
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    project_root: "{{ playbook_dir }}/../.."
+    app_namespace: default
+    ingress_namespace: nginx-ingress
+    monitoring_namespace: monitoring
+    ingress_chart_version: "2.9.2"
+    monitoring_chart_version: "96.7.0"
+
+  tasks:
+    - name: Check that the local environment file exists
+      ansible.builtin.stat:
+        path: "{{ project_root }}/.env"
+      register: env_file
+
+    - name: Require a local environment file
+      ansible.builtin.assert:
+        that:
+          - env_file.stat.exists
+        fail_msg: "Create .env from .env.example before deploying."
+
+    - name: Confirm a Kubernetes context is selected
+      ansible.builtin.command:
+        argv: [kubectl, config, current-context]
+      changed_when: false
+
+    - name: Create an image tag for this deployment
+      ansible.builtin.set_fact:
+        image_tag: "{{ lookup('pipe', 'date -u +%Y%m%d%H%M%S') }}"
+
+    - name: Build the local Fintrack image
+      ansible.builtin.command:
+        argv: [docker, build, --tag, "fintrack:{{ image_tag }}", --file, Dockerfile, .]
+      args:
+        chdir: "{{ project_root }}"
+
+    - name: Create or update the app environment secret
+      ansible.builtin.shell: >-
+        kubectl create secret generic fintrack-env
+        --namespace {{ app_namespace }}
+        --from-env-file=.env
+        --dry-run=client -o yaml | kubectl apply -f -
+      args:
+        chdir: "{{ project_root }}"
+        executable: /bin/bash
+      no_log: true
+
+    - name: Add the Prometheus Community Helm repository
+      ansible.builtin.command:
+        argv:
+          - helm
+          - repo
+          - add
+          - prometheus-community
+          - https://prometheus-community.github.io/helm-charts
+          - --force-update
+      changed_when: true
+
+    - name: Refresh Helm repositories
+      ansible.builtin.command:
+        argv: [helm, repo, update, prometheus-community]
+
+    - name: Install Prometheus and Grafana
+      ansible.builtin.command:
+        argv:
+          - helm
+          - upgrade
+          - --install
+          - fintrack-monitoring
+          - prometheus-community/kube-prometheus-stack
+          - --version
+          - "{{ monitoring_chart_version }}"
+          - --namespace
+          - "{{ monitoring_namespace }}"
+          - --create-namespace
+          - --values
+          - "{{ project_root }}/deploy/observability/prometheus-values.yaml"
+          - --wait
+          - --timeout
+          - 15m
+
+    - name: Install the F5 NGINX Ingress Controller
+      ansible.builtin.command:
+        argv:
+          - helm
+          - upgrade
+          - --install
+          - nginx-ingress
+          - oci://ghcr.io/nginx/charts/nginx-ingress
+          - --version
+          - "{{ ingress_chart_version }}"
+          - --namespace
+          - "{{ ingress_namespace }}"
+          - --create-namespace
+          - --set
+          - controller.service.type=LoadBalancer
+          - --set
+          - controller.enableSnippets=true
+          - --set
+          - controller.replicaCount=2
+          - --set
+          - prometheus.create=true
+          - --set
+          - prometheus.service.create=true
+          - --set
+          - prometheus.serviceMonitor.create=true
+          - --set
+          - prometheus.serviceMonitor.labels.release=fintrack-monitoring
+          - --wait
+          - --timeout
+          - 10m
+
+    - name: Deploy the Django app, API, and PostgreSQL
+      ansible.builtin.command:
+        argv:
+          - helm
+          - upgrade
+          - --install
+          - fintrack
+          - "{{ project_root }}/deploy/fintrack"
+          - --namespace
+          - "{{ app_namespace }}"
+          - --set
+          - image.repository=fintrack
+          - --set
+          - "image.tag={{ image_tag }}"
+          - --set
+          - image.pullPolicy=IfNotPresent
+          - --wait
+          - --timeout
+          - 10m
+
+    - name: Show ingress controller resources
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - get
+          - services,pods
+          - --namespace
+          - "{{ ingress_namespace }}"
+      register: ingress_resources
+      changed_when: false
+
+    - name: Display ingress controller resources
+      ansible.builtin.debug:
+        var: ingress_resources.stdout_lines

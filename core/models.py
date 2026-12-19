@@ -161,3 +161,20 @@ class BankTransaction(models.Model):
 
     def __str__(self):
         return f"{self.booked_on}: {self.direction} {self.amount} {self.currency}"
+
+
+class EmailOTP(models.Model):
+    """Short-lived, one-time email verification code for a new account."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="email_otp",
+    )
+    code_digest = models.CharField(max_length=64)
+    expires_at = models.DateTimeField()
+    sent_at = models.DateTimeField()
+    attempts = models.PositiveSmallIntegerField(default=0)
+
+    def __str__(self):
+        return f"Email verification for {self.user}"

@@ -8,11 +8,13 @@ WORKDIR /app
 COPY requirements.txt requirements-container.txt ./
 RUN python -m pip install --no-cache-dir -r requirements-container.txt
 
-RUN groupadd --system app && useradd --system --gid app --create-home app
+RUN groupadd --system --gid 10001 app && useradd --system --uid 10001 --gid 10001 --create-home app
 
 COPY --chown=app:app . .
 
-RUN mkdir -p /app/staticfiles && chown -R app:app /app
+RUN mkdir -p /app/staticfiles && \
+    DJANGO_DEBUG=true DJANGO_SECRET_KEY=build-only python manage.py collectstatic --noinput && \
+    chown -R app:app /app/staticfiles
 
 USER app
 

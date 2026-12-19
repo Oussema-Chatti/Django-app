@@ -55,6 +55,30 @@ spec:
                 echo "Waiting for PostgreSQL..."
                 sleep 2
               done
+        - name: migrate
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["python", "deploy/migrate.py"]
+          envFrom:
+            - secretRef:
+                name: fintrack-env
+          env:
+            - name: POSTGRES_HOST
+              value: fintrack-postgres
+            - name: POSTGRES_PORT
+              value: "5432"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 96Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
       containers:
         - name: {{ .Chart.Name }}
           {{- with .Values.securityContext }}
@@ -64,13 +88,10 @@ spec:
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           command:
-            - sh
-            - -c
-          args:
-            - >-
-              python manage.py migrate --noinput &&
-              python manage.py collectstatic --noinput &&
-              exec gunicorn finance_tracker.wsgi:application --bind 0.0.0.0:8000
+            - gunicorn
+            - finance_tracker.wsgi:application
+            - --bind
+            - 0.0.0.0:8000
           envFrom:
             - secretRef:
                 name: fintrack-env
@@ -89,6 +110,10 @@ spec:
           {{- end }}
           {{- with .Values.readinessProbe }}
           readinessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.startupProbe }}
+          startupProbe:
             {{- toYaml . | nindent 12 }}
           {{- end }}
           {{- with .Values.resources }}

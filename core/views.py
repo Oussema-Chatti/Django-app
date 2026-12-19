@@ -2,13 +2,11 @@
 
 import calendar
 import csv
-import hmac
 import re
-import secrets
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
-from django.contrib.auth import login
+from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.db import DatabaseError, connection
 from django.db import transaction as db_transaction
@@ -29,8 +27,9 @@ from .enable_banking import (
     list_aspsps,
     start_authorization,
 )
-from .forms import BudgetForm, SignUpForm, TransactionForm
-from .models import BankAccount, BankConnection, BankTransaction, Budget, Category, Transaction
+from .forms import BudgetForm, EmailOTPForm, SignUpForm, TransactionForm
+from .models import BankAccount, BankConnection, BankTransaction, Budget, Category, EmailOTP, Transaction
+from .otp_service import issue_email_otp, verify_email_otp
 
 
 @require_GET
@@ -41,6 +40,12 @@ def health_view(request):
         return JsonResponse({"status": "unavailable"}, status=503)
 
     return JsonResponse({"status": "ok"})
+
+
+@require_GET
+def liveness_view(request):
+    """Report that the Django process is responding without checking its DB."""
+    return JsonResponse({"status": "alive"})
 
 DEFAULT_CATEGORIES = (
     (Category.Type.INCOME, "Salary"),
@@ -80,12 +85,72 @@ def signup_view(request):
 
     form = SignUpForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
-        user = form.save()
-        ensure_default_categories(user)
-        login(request, user)
-        return redirect("dashboard")
+        user = form.save(commit=False)
+        user.is_active = False
+        user.save()
+        request.session["pending_email_otp_user_id"] = user.pk
+        issue_email_otp(user)
+        messages.success(request, "We sent a six-digit verification code to your email.")
+        return redirect("verify_email")
 
     return render(request, "core/signup.html", {"form": form})
+
+
+def _pending_email_user(request):
+    user_id = request.session.get("pending_email_otp_user_id")
+    if not user_id:
+        return None
+    return get_user_model().objects.filter(pk=user_id, is_active=False).first()
+
+
+def verify_email_view(request):
+    user = _pending_email_user(request)
+    if user is None:
+        request.session.pop("pending_email_otp_user_id", None)
+        messages.info(request, "Create an account first to verify an email address.")
+        return redirect("signup")
+
+    form = EmailOTPForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        result = verify_email_otp(user, form.cleaned_data["code"])
+        if result == "missing":
+            form.add_error(None, "Your code is no longer available. Request a new one.")
+        elif result == "locked":
+            form.add_error(None, "Too many incorrect attempts. Request a new code to continue.")
+        elif result == "expired":
+            form.add_error(None, "That code has expired. Request a new one.")
+        elif result == "verified":
+            request.session.pop("pending_email_otp_user_id", None)
+            ensure_default_categories(user)
+            messages.success(request, "Your email is verified. You can now log in.")
+            return redirect("login")
+        else:
+            form.add_error("code", "That code is incorrect. Check your email and try again.")
+
+    return render(
+        request,
+        "core/verify_email.html",
+        {"form": form, "email": user.email},
+    )
+
+
+@require_POST
+def resend_email_otp_view(request):
+    user = _pending_email_user(request)
+    if user is None:
+        request.session.pop("pending_email_otp_user_id", None)
+        messages.info(request, "Create an account first to request a verification code.")
+        return redirect("signup")
+
+    otp = EmailOTP.objects.filter(user=user).first()
+    now = timezone.now()
+    if otp and otp.sent_at + timedelta(seconds=60) > now:
+        messages.warning(request, "Please wait a minute before requesting another code.")
+        return redirect("verify_email")
+
+    issue_email_otp(user)
+    messages.success(request, "A new verification code was sent to your email.")
+    return redirect("verify_email")
 
 
 def selected_period(request):

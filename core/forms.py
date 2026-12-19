@@ -32,7 +32,7 @@ class StyledAuthenticationForm(AuthenticationForm):
 
 class SignUpForm(UserCreationForm):
     email = forms.EmailField(
-        required=False,
+        required=True,
         widget=forms.EmailInput(
             attrs={"class": "field", "placeholder": "you@example.com"}
         ),
@@ -46,6 +46,35 @@ class SignUpForm(UserCreationForm):
         super().__init__(*args, **kwargs)
         for field in self.fields.values():
             field.widget.attrs.update({"class": "field"})
+
+    def clean_email(self):
+        email = self.cleaned_data["email"].strip().lower()
+        if get_user_model().objects.filter(email__iexact=email).exists():
+            raise forms.ValidationError("An account already uses this email address.")
+        return email
+
+
+class EmailOTPForm(forms.Form):
+    code = forms.CharField(
+        label="Verification code",
+        min_length=6,
+        max_length=6,
+        widget=forms.TextInput(
+            attrs={
+                "class": "field text-center text-xl tracking-[0.4em]",
+                "inputmode": "numeric",
+                "autocomplete": "one-time-code",
+                "placeholder": "000000",
+                "autofocus": True,
+            }
+        ),
+    )
+
+    def clean_code(self):
+        code = self.cleaned_data["code"]
+        if not code.isascii() or not code.isdigit():
+            raise forms.ValidationError("Enter the six-digit code from your email.")
+        return code
 
 
 class BudgetForm(forms.ModelForm):

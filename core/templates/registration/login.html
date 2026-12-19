@@ -13,6 +13,7 @@
     <p class="text-sm font-semibold uppercase tracking-widest text-indigo-600">Your dashboard is waiting</p>
     <h2 class="mt-2 text-3xl font-bold tracking-tight text-slate-900">Welcome back</h2>
     <p class="mt-2 text-slate-500">Sign in to see your income, spending, and budgets.</p>
+    {% for message in messages %}<div role="status" class="mt-5 rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{{ message }}</div>{% endfor %}
     {% if form.errors %}<div role="alert" class="mt-5 rounded-xl border border-rose-100 bg-rose-50 px-4 py-3 text-sm text-rose-700">The username or password wasn’t recognized. Please try again.</div>{% endif %}
     <form method="post" class="mt-7 space-y-5">{% csrf_token %}
       {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
