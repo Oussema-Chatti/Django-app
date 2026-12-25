@@ -1,19 +1,34 @@
 {{- if .Values.ingress.enabled -}}
+{{- if and .Values.https.enabled (lt (int .Values.trustedProxyCount) 1) }}
+{{- fail "https.enabled needs trustedProxyCount of at least 1, or Django redirects forever" }}
+{{- end }}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: {{ include "fintrack.fullname" . }}
   labels:
     {{- include "fintrack.labels" . | nindent 4 }}
-  {{- with .Values.ingress.annotations }}
+  {{- if or .Values.ingress.annotations .Values.https.enabled }}
   annotations:
+    {{- with .Values.ingress.annotations }}
     {{- toYaml . | nindent 4 }}
+    {{- end }}
+    {{- if .Values.https.enabled }}
+    cert-manager.io/cluster-issuer: {{ .Values.https.clusterIssuer | quote }}
+    # The F5 NGINX controller rejects a second Ingress for the same host.
+    acme.cert-manager.io/http01-edit-in-place: "true"
+    {{- end }}
   {{- end }}
 spec:
   {{- with .Values.ingress.className }}
   ingressClassName: {{ . }}
   {{- end }}
-  {{- if .Values.ingress.tls }}
+  {{- if .Values.https.enabled }}
+  tls:
+    - hosts:
+        - {{ .Values.https.host | quote }}
+      secretName: {{ .Values.https.secretName }}
+  {{- else if .Values.ingress.tls }}
   tls:
     {{- range .Values.ingress.tls }}
     - hosts:
@@ -25,8 +40,9 @@ spec:
   {{- end }}
   rules:
     {{- range .Values.ingress.hosts }}
-    - {{- if .host }}
-      host: {{ .host | quote }}
+    {{- $host := ternary $.Values.https.host .host $.Values.https.enabled }}
+    - {{- if $host }}
+      host: {{ $host | quote }}
       {{- end }}
       http:
         paths:

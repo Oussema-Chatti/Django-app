@@ -63,6 +63,23 @@ networkPolicy:
 # to read the real client address from X-Forwarded-For.
 trustedProxyCount: 1
 
+# Serve the app over HTTPS with a certificate from cert-manager. See
+# docs/cloud-stack.md for the prerequisites.
+https:
+  enabled: false
+  # Public domain name, for example fintrack.example.com.
+  host: ""
+  clusterIssuer: letsencrypt
+  secretName: fintrack-tls
+  # Raise to 31536000 (one year) once HTTPS is known to work.
+  hstsSeconds: 3600
+
+# In-cluster cache for rate limits. To use an external Redis instead, disable
+# this and set REDIS_URL in the fintrack-env Secret.
+redis:
+  enabled: true
+  image: redis:8-alpine
+
 monitoring:
   serviceMonitor:
     enabled: true

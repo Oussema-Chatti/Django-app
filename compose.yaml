@@ -12,6 +12,17 @@ services:
       timeout: 5s
       retries: 10
 
+  # A cache only: it holds rate-limit counters and is not persisted.
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   web:
     build:
       context: .
@@ -22,6 +33,9 @@ services:
     environment:
       POSTGRES_HOST: db
       POSTGRES_PORT: "5432"
+      REDIS_URL: redis://redis:6379/0
+      # Compose serves plain HTTP. Set DJANGO_HTTPS=true behind a TLS proxy.
+      DJANGO_HTTPS: ${DJANGO_HTTPS:-false}
     command: >
       sh -c "python manage.py migrate --noinput &&
              python manage.py collectstatic --noinput &&
@@ -30,6 +44,8 @@ services:
       - "8000:8000"
     depends_on:
       db:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     healthcheck:
       test:

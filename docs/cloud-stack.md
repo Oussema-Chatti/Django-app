@@ -13,8 +13,10 @@ network access, and metrics.
 - F5 NGINX Ingress Controller handles incoming HTTP traffic and distributes
   requests to ready Django pods.
 - NetworkPolicies limit app ingress to NGINX and Prometheus, app egress to
-  PostgreSQL, DNS, HTTPS, and SMTP, and PostgreSQL ingress to the app pods.
+  PostgreSQL, Redis, DNS, HTTPS, and SMTP, and PostgreSQL ingress to the app pods.
 - `django-prometheus` exposes application and database metrics on `/metrics`.
+- Redis shares login rate limits between the Django pods. It is only a cache;
+  logins and signups fail while it is down, so the limits cannot be bypassed.
 - Prometheus and Grafana are installed with `kube-prometheus-stack`.
 - Ansible runs the local Docker, Helm, and kubectl commands as one repeatable
   deployment workflow.
@@ -106,6 +108,48 @@ kubectl port-forward -n monitoring svc/fintrack-monitoring-kube-prometheus-prome
 
 The chart prevents public Ingress access to `/metrics`; Prometheus scrapes the
 internal Kubernetes Service directly.
+
+## Serve over HTTPS
+
+This needs a cluster reachable from the internet on ports 80 and 443, and a
+domain whose DNS record points to the NGINX load balancer address.
+
+1. Install cert-manager:
+
+   ```bash
+   helm upgrade --install cert-manager oci://quay.io/jetstack/charts/cert-manager \
+     --version v1.22.0 --namespace cert-manager --create-namespace \
+     --set crds.enabled=true --wait
+   ```
+
+2. Put your email address in `deploy/cert-manager/cluster-issuer.yaml`, then:
+
+   ```bash
+   kubectl apply -f deploy/cert-manager/cluster-issuer.yaml
+   ```
+
+3. Set `ENABLE_BANKING_REDIRECT_URL` in `.env` to
+   `https://<your-domain>/banks/callback/` and register the same address with
+   Enable Banking.
+4. Deploy with your domain, using the staging issuer first:
+
+   ```bash
+   ansible-playbook -i localhost, deploy/ansible/deploy.yml \
+     -e https_host=<your-domain> -e https_cluster_issuer=letsencrypt-staging
+   ```
+
+5. When `kubectl get certificate -n default` shows `READY=True`, run the command
+   again without the staging option.
+
+Pass `https_host` on every later deployment too, or HTTPS is switched off. Once
+everything works, raise `https.hstsSeconds` to `31536000`.
+
+## Error reporting
+
+Set `SENTRY_DSN` in `.env` and redeploy to report Django errors to Sentry. Only
+the error type, stack trace, route, and version are sent. Error messages, URLs,
+request data, variables, and user details are removed in
+`finance_tracker/sentry.py`.
 
 ## Useful troubleshooting
 

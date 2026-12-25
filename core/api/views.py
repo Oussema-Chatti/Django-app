@@ -1,3 +1,4 @@
+import logging
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -30,6 +31,8 @@ from .serializers import (
     UserSerializer,
 )
 
+logger = logging.getLogger(__name__)
+
 
 class MobileTokenObtainPairView(TokenObtainPairView):
     throttle_classes = [LoginRateThrottle]
@@ -47,6 +50,7 @@ class SignupAPIView(APIView):
         try:
             issue_email_otp(user)
         except Exception:
+            logger.exception("Could not send a verification email")
             return Response(
                 {
                     "detail": "Account created, but we could not send the verification email. Try resending the code.",
@@ -121,6 +125,7 @@ class ResendEmailOTPAPIView(APIView):
         try:
             issue_email_otp(user)
         except Exception:
+            logger.exception("Could not send a verification email")
             return Response(
                 {"detail": "We could not send the verification email. Check the mail configuration and try again."},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,

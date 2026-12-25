@@ -10,6 +10,9 @@
     monitoring_namespace: monitoring
     ingress_chart_version: "2.9.2"
     monitoring_chart_version: "96.7.0"
+    # Set to your public domain to serve HTTPS (see docs/cloud-stack.md).
+    https_host: ""
+    https_cluster_issuer: letsencrypt
 
   tasks:
     - name: Check that the local environment file exists
@@ -130,6 +133,12 @@
           - "image.tag={{ image_tag }}"
           - --set
           - image.pullPolicy=IfNotPresent
+          - --set
+          - "https.enabled={{ (https_host | length > 0) | string | lower }}"
+          - --set
+          - "https.host={{ https_host }}"
+          - --set
+          - "https.clusterIssuer={{ https_cluster_issuer }}"
           - --wait
           - --timeout
           - 10m
