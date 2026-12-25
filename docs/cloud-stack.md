@@ -14,10 +14,13 @@ network access, and metrics.
   requests to ready Django pods.
 - NetworkPolicies limit app ingress to NGINX and Prometheus, app egress to
   PostgreSQL, Redis, DNS, HTTPS, and SMTP, and PostgreSQL ingress to
-  the app and backup pods.
+  the app, worker, and backup pods.
 - `django-prometheus` exposes application and database metrics on `/metrics`.
 - Redis shares login rate limits between the Django pods. It is only a cache;
   logins and signups fail while it is down, so the limits cannot be bypassed.
+- A worker pod runs bank syncs, so a slow bank cannot hold up web requests. Syncs
+  are queued in PostgreSQL. Temporary errors are retried after 1, 5, and 15
+  minutes, and a sync cut off by a crash is resumed after 30 minutes.
 - A backup pod saves the database daily to its own volume. See
   [backups.md](backups.md) for restoring and for copying backups off the cluster.
 - Prometheus and Grafana are installed with `kube-prometheus-stack`.
@@ -159,6 +162,7 @@ request data, variables, and user details are removed in
 ```bash
 kubectl get pods -A
 kubectl describe pod -n default <pod-name>
+kubectl logs -n default deploy/fintrack-worker --tail=100
 kubectl logs -n default deploy/fintrack --all-containers=true --tail=100
 kubectl get networkpolicy -n default
 helm status fintrack -n default

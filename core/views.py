@@ -20,7 +20,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from .bank_forms import BankConnectForm
-from .bank_sync import sync_connection
+from .bank_jobs import request_sync
 from .enable_banking import (
     EnableBankingError,
     create_session,
@@ -495,15 +495,21 @@ def export_transactions_csv(request):
     return response
 
 
-def _bank_page_context(user, *, country="FI", form=None, bank_error=""):
+def _bank_activity_context(user):
     connections = BankConnection.objects.filter(user=user).prefetch_related("accounts")
-    imported_transactions = BankTransaction.objects.filter(
-        account__connection__user=user
-    ).select_related("account", "account__connection")[:100]
-    context = {
-        "bank_form": form or BankConnectForm(initial={"country": country}),
+    return {
         "bank_connections": connections,
-        "imported_transactions": imported_transactions,
+        "sync_pending": any(item.sync_pending for item in connections),
+        "imported_transactions": BankTransaction.objects.filter(
+            account__connection__user=user
+        ).select_related("account", "account__connection")[:100],
+    }
+
+
+def _bank_page_context(user, *, country="FI", form=None, bank_error=""):
+    context = {
+        **_bank_activity_context(user),
+        "bank_form": form or BankConnectForm(initial={"country": country}),
         "bank_api_configured": is_configured(),
         "aspsps": [],
         "bank_error": bank_error,
@@ -525,6 +531,15 @@ def bank_connections_view(request):
         country = "FI"
     context = _bank_page_context(request.user, country=country)
     return render(request, "core/banks.html", context)
+
+
+@login_required
+@require_GET
+def bank_status_view(request):
+    """Fragment polled by the bank page while a sync is pending."""
+    return render(
+        request, "core/partials/bank_status.html", _bank_activity_context(request.user)
+    )
 
 
 @login_required
@@ -641,14 +656,8 @@ def bank_callback_view(request):
         messages.error(request, str(exc))
         return redirect("bank_connections")
 
-    try:
-        created, updated = sync_connection(bank_connection)
-        messages.success(
-            request,
-            f"Bank connected. Imported {created} new transactions ({updated} refreshed).",
-        )
-    except EnableBankingError as exc:
-        messages.warning(request, f"Bank connected, but the first import did not finish: {exc}")
+    request_sync(bank_connection)
+    messages.success(request, "Bank connected. Your transactions are being imported.")
     return redirect("bank_connections")
 
 
@@ -661,14 +670,8 @@ def bank_sync_view(request, pk):
         user=request.user,
         status="active",
     )
-    try:
-        created, updated = sync_connection(bank_connection)
-        messages.success(
-            request,
-            f"Sync complete: {created} new transactions, {updated} refreshed.",
-        )
-    except EnableBankingError as exc:
-        messages.error(request, f"Could not sync this bank connection: {exc}")
+    if not request_sync(bank_connection):
+        messages.info(request, "This bank is already syncing.")
     return redirect("bank_connections")
 
 
@@ -686,6 +689,7 @@ def bank_disconnect_view(request, pk):
     except EnableBankingError as exc:
         messages.warning(request, f"The local connection was closed; provider revocation returned an error: {exc}")
     bank_connection.status = "disconnected"
-    bank_connection.save(update_fields=["status"])
+    bank_connection.sync_state = BankConnection.SyncState.IDLE
+    bank_connection.save(update_fields=["status", "sync_state"])
     messages.info(request, "Bank connection closed. Previously imported transactions were kept.")
     return redirect("bank_connections")

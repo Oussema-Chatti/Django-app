@@ -42,9 +42,9 @@ docker compose exec backup sh /scripts/restore.sh --check <file>
 To restore, stop the app first:
 
 ```bash
-docker compose stop web
+docker compose stop web worker
 docker compose exec backup sh /scripts/restore.sh <file>
-docker compose start web
+docker compose start web worker
 ```
 
 ## Kubernetes
@@ -63,10 +63,12 @@ kubectl exec fintrack-backup-0 -c backup -- sh /scripts/restore.sh --check <file
 To restore, stop the app first:
 
 ```bash
-kubectl scale deployment/fintrack --replicas=0
+kubectl scale deployment/fintrack deployment/fintrack-worker --replicas=0
 kubectl wait --for=delete pod -l app.kubernetes.io/name=fintrack --timeout=120s
+kubectl wait --for=delete pod -l app=fintrack-worker --timeout=120s
 kubectl exec fintrack-backup-0 -c backup -- sh /scripts/restore.sh <file>
 kubectl scale deployment/fintrack --replicas=2
+kubectl scale deployment/fintrack-worker --replicas=1
 ```
 
 ### Copy backups off the cluster

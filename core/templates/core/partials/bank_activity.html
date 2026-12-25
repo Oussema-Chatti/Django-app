@@ -1,0 +1,7 @@
+<section id="bank-activity"{% if swap_oob %} hx-swap-oob="true"{% endif %} class="mt-6 overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-sm">
+  <div class="border-b border-slate-100 px-5 py-4"><h2 class="text-lg font-bold">Imported bank activity</h2><p class="mt-1 text-sm text-slate-500">Showing up to 100 most recent imported entries. These are not included in your dashboard totals.</p></div>
+  <div class="overflow-x-auto"><table class="w-full text-left text-sm"><thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th class="px-5 py-3">Date</th><th class="px-5 py-3">Bank / account</th><th class="px-5 py-3">Description</th><th class="px-5 py-3">Direction</th><th class="px-5 py-3 text-right">Amount</th></tr></thead><tbody class="divide-y divide-slate-100">
+    {% for item in imported_transactions %}<tr><td class="whitespace-nowrap px-5 py-3 text-slate-500">{{ item.booked_on|date:"M j, Y" }}</td><td class="px-5 py-3">{{ item.account.connection.bank_name }}<span class="block text-xs text-slate-400">{{ item.account.name|default:"Account" }}</span></td><td class="px-5 py-3 text-slate-600">{{ item.description|default:"—" }}</td><td class="px-5 py-3">{{ item.get_direction_display }}</td><td class="whitespace-nowrap px-5 py-3 text-right font-semibold">{{ item.amount|floatformat:2 }} {{ item.currency }}</td></tr>
+    {% empty %}<tr><td colspan="5" class="px-5 py-10 text-center text-slate-500">No bank transactions imported yet.</td></tr>{% endfor %}
+  </tbody></table></div>
+</section>

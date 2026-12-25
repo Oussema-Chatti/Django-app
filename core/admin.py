@@ -36,8 +36,8 @@ class TransactionAdmin(admin.ModelAdmin):
 
 @admin.register(BankConnection)
 class BankConnectionAdmin(admin.ModelAdmin):
-    list_display = ("bank_name", "country", "user", "status", "created_at", "last_synced_at")
-    list_filter = ("status", "country")
+    list_display = ("bank_name", "country", "user", "status", "sync_state", "created_at", "last_synced_at")
+    list_filter = ("status", "sync_state", "country")
     search_fields = ("bank_name", "user__username")
     list_select_related = ("user",)
     readonly_fields = ("session_id",)

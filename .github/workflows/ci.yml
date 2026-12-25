@@ -126,6 +126,10 @@ jobs:
         run: |
           cp .env.example .env
           docker compose up --build --detach --wait --wait-timeout 300
+      - name: Check that the bank sync worker is running
+        run: |
+          timeout 30 sh -c 'until docker compose logs worker | grep "Waiting for bank syncs"; do sleep 1; done'
+          test -n "$(docker compose ps --status running --quiet worker)"
       - name: Back up, lose data, and restore it
         run: |
           count() {
@@ -144,7 +148,7 @@ jobs:
             "DELETE FROM auth_user WHERE username = 'backup-test'"
           test "$(count)" = 0
 
-          docker compose stop web
+          docker compose stop web worker
           docker compose exec -T backup sh /scripts/restore.sh "$file"
           docker compose up --detach --wait --wait-timeout 120
           test "$(count)" = 1

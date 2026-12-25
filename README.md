@@ -12,6 +12,13 @@ python manage.py migrate
 python manage.py runserver
 ```
 
+Bank syncs run in a separate worker. To use them, run this in a second terminal,
+with `DJANGO_DEBUG` set there too:
+
+```powershell
+python manage.py sync_banks
+```
+
 Run the tests with `python manage.py test` in the same terminal.
 
 Docker Compose backs up the database every day. See

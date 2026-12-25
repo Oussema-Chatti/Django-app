@@ -100,6 +100,12 @@ class BankConnection(models.Model):
         ACTIVE = "active", "Active"
         DISCONNECTED = "disconnected", "Disconnected"
 
+    class SyncState(models.TextChoices):
+        IDLE = "idle", "Idle"
+        QUEUED = "queued", "Queued"
+        RUNNING = "running", "Running"
+        FAILED = "failed", "Failed"
+
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
@@ -115,12 +121,37 @@ class BankConnection(models.Model):
     )
     created_at = models.DateTimeField(auto_now_add=True)
     last_synced_at = models.DateTimeField(null=True, blank=True)
+    # Background sync job, managed by core.bank_jobs.
+    sync_state = models.CharField(
+        max_length=10,
+        choices=SyncState.choices,
+        default=SyncState.IDLE,
+    )
+    next_sync_at = models.DateTimeField(null=True, blank=True)
+    sync_started_at = models.DateTimeField(null=True, blank=True)
+    sync_attempts = models.PositiveSmallIntegerField(default=0)
+    sync_error = models.CharField(max_length=255, blank=True)
 
     class Meta:
         ordering = ["-created_at"]
 
     def __str__(self):
         return f"{self.bank_name} ({self.country}) — {self.user}"
+
+    @property
+    def sync_pending(self):
+        """True while a sync is running, queued, or waiting to be retried."""
+        return self.status == self.Status.ACTIVE and self.sync_state in {
+            self.SyncState.QUEUED,
+            self.SyncState.RUNNING,
+        }
+
+    @property
+    def sync_in_progress(self):
+        """Like sync_pending, but False while waiting to retry after an error."""
+        return self.sync_pending and not (
+            self.sync_state == self.SyncState.QUEUED and self.sync_error
+        )
 
 
 class BankAccount(models.Model):

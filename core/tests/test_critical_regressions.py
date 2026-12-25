@@ -62,7 +62,6 @@ class BankConnectTests(BaseTestCase):
                 "session_id": "session-1",
                 "accounts": [{"uid": "account-1", "currency": "EUR"}],
             },
-            "sync_connection": (0, 0),
         }.items():
             patcher = mock.patch.object(views, name, return_value=value)
             patcher.start()

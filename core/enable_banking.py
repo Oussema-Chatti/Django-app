@@ -12,6 +12,11 @@ API_BASE_URL = "https://api.enablebanking.com"
 class EnableBankingError(Exception):
     """A safe-to-display Enable Banking integration error."""
 
+    def __init__(self, message, *, retryable=False):
+        super().__init__(message)
+        # True when the same request may work later, such as after a timeout.
+        self.retryable = retryable
+
 
 def is_configured():
     return bool(
@@ -79,15 +84,22 @@ def _request(method, path, *, params=None, body=None):
         response.raise_for_status()
         return response.json() if response.content else {}
     except requests.Timeout as exc:
-        raise EnableBankingError("Enable Banking did not respond in time.") from exc
+        raise EnableBankingError(
+            "Enable Banking did not respond in time.", retryable=True
+        ) from exc
     except requests.HTTPError as exc:
-        status = exc.response.status_code if exc.response is not None else "unknown"
+        status = exc.response.status_code
+        if status == 429 or status >= 500:
+            raise EnableBankingError(
+                f"Enable Banking is temporarily unavailable (HTTP {status}).",
+                retryable=True,
+            ) from exc
         raise EnableBankingError(
             f"Enable Banking rejected the request (HTTP {status}). Check the sandbox app settings."
         ) from exc
     except (requests.RequestException, ValueError) as exc:
         raise EnableBankingError(
-            "Could not read a response from Enable Banking."
+            "Could not read a response from Enable Banking.", retryable=True
         ) from exc
 
 

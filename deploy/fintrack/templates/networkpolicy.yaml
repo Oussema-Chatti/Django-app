@@ -88,6 +88,9 @@ spec:
         - podSelector:
             matchLabels:
               {{- include "fintrack.selectorLabels" . | nindent 14 }}
+        - podSelector:
+            matchLabels:
+              app: fintrack-worker
         {{- if .Values.backup.enabled }}
         - podSelector:
             matchLabels:

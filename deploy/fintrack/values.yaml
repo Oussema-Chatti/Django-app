@@ -80,6 +80,17 @@ redis:
   enabled: true
   image: redis:8-alpine
 
+# Runs bank syncs in the background.
+worker:
+  replicas: 1
+  resources:
+    requests:
+      cpu: 50m
+      memory: 96Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+
 # Scheduled database backups, kept on their own volume. See docs/backups.md.
 backup:
   enabled: true

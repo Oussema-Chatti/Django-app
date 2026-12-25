@@ -2,6 +2,8 @@ FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
+# Threads keep one slow request, such as a bank API call, from blocking others.
+ENV GUNICORN_CMD_ARGS="--threads 8"
 
 WORKDIR /app
 
