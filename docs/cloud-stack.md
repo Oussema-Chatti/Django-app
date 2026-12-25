@@ -113,7 +113,9 @@ kubectl port-forward -n monitoring svc/fintrack-monitoring-kube-prometheus-prome
 ```
 
 The chart prevents public Ingress access to `/metrics`; Prometheus scrapes the
-internal Kubernetes Service directly.
+pods directly by IP address. To check that it works, open
+`http://localhost:9090/targets` with the forward above running: the `fintrack`
+targets should be `UP`.
 
 ## Serve over HTTPS
 

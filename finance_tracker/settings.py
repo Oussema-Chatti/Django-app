@@ -35,6 +35,10 @@ if not SECRET_KEY:
     SECRET_KEY = "django-insecure-local-development-only"
 
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
+# Prometheus scrapes each Kubernetes pod by its IP address.
+POD_IP = os.environ.get("DJANGO_POD_IP", "")
+if POD_IP:
+    ALLOWED_HOSTS.append(f"[{POD_IP}]" if ":" in POD_IP else POD_IP)
 
 # Number of trusted reverse proxies in front of Django. With 0, the
 # client-supplied X-Forwarded-* headers are ignored.

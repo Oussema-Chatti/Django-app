@@ -100,6 +100,11 @@ spec:
               value: fintrack-postgres
             - name: POSTGRES_PORT
               value: "5432"
+            # Lets Prometheus scrape the pod by IP address.
+            - name: DJANGO_POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
             - name: DJANGO_NUM_PROXIES
               value: {{ .Values.trustedProxyCount | quote }}
             - name: DJANGO_HTTPS

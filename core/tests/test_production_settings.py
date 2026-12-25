@@ -73,6 +73,25 @@ class ProductionSettingsTests(SimpleTestCase):
             self.assertEqual(response.status_code, 200)
             self.assertIn("Strict-Transport-Security", response.headers)
 
+    def test_prometheus_can_scrape_a_pod_by_its_ip(self):
+        for pod_ip, host in (("10.1.2.3", "10.1.2.3"), ("fd00::3", "[fd00::3]")):
+            with self.subTest(pod_ip=pod_ip):
+                settings = load_settings(
+                    DJANGO_SECRET_KEY="x",
+                    DJANGO_ALLOWED_HOSTS="fintrack.example.com",
+                    DJANGO_POD_IP=pod_ip,
+                )
+                with override_settings(
+                    ALLOWED_HOSTS=settings["ALLOWED_HOSTS"],
+                    SECURE_SSL_REDIRECT=settings["SECURE_SSL_REDIRECT"],
+                    SECURE_REDIRECT_EXEMPT=settings["SECURE_REDIRECT_EXEMPT"],
+                ):
+                    response = Client().get("/metrics", HTTP_HOST=f"{host}:8000")
+                    self.assertContains(response, "django_http_requests")
+                    # Other addresses are still rejected.
+                    response = Client().get("/metrics", HTTP_HOST="10.9.9.9:8000")
+                    self.assertEqual(response.status_code, 400)
+
     def test_redis_is_used_when_configured(self):
         self.assertIn(
             "locmem", load_settings(DJANGO_DEBUG="true")["CACHES"]["default"]["BACKEND"]
