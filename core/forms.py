@@ -1,5 +1,4 @@
 from datetime import date
-from decimal import Decimal
 
 from django import forms
 from django.contrib.auth import get_user_model
@@ -105,7 +104,6 @@ class BudgetForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.fields["category"].queryset = Category.objects.filter(user=user, type=Category.Type.EXPENSE)
         self.fields["category"].widget.attrs["class"] = "field"
-        self.fields["monthly_limit"].min_value = Decimal("0.01")
         initial_month = self.initial.get("month") or date.today().replace(day=1)
         self.initial["month"] = initial_month.strftime("%Y-%m")
 

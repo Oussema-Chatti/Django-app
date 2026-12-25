@@ -100,6 +100,8 @@ spec:
               value: fintrack-postgres
             - name: POSTGRES_PORT
               value: "5432"
+            - name: DJANGO_NUM_PROXIES
+              value: {{ .Values.trustedProxyCount | quote }}
           ports:
             - name: http
               containerPort: {{ .Values.service.port }}

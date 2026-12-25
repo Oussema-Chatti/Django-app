@@ -59,6 +59,10 @@ service:
 networkPolicy:
   enabled: true
 
+# Reverse proxies in front of Django (the NGINX ingress). Rate limiting uses this
+# to read the real client address from X-Forwarded-For.
+trustedProxyCount: 1
+
 monitoring:
   serviceMonitor:
     enabled: true

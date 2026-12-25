@@ -1,7 +1,6 @@
 from datetime import date, timedelta
 from decimal import Decimal
 
-from django.contrib.auth import get_user_model
 from django.db.models import Q, Sum
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -14,7 +13,12 @@ from rest_framework_simplejwt.views import TokenObtainPairView
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from core.models import Budget, Category, Transaction
-from core.otp_service import issue_email_otp, verify_email_otp
+from core.otp_service import (
+    issue_email_otp,
+    users_awaiting_verification,
+    verify_email_otp,
+)
+from core.throttling import LoginRateThrottle
 from core.views import ensure_default_categories
 from .serializers import (
     BudgetSerializer,
@@ -27,12 +31,8 @@ from .serializers import (
 )
 
 
-User = get_user_model()
-
-
 class MobileTokenObtainPairView(TokenObtainPairView):
-    throttle_classes = [ScopedRateThrottle]
-    throttle_scope = "login"
+    throttle_classes = [LoginRateThrottle]
 
 
 class SignupAPIView(APIView):
@@ -68,9 +68,8 @@ class VerifyEmailAPIView(APIView):
     def post(self, request):
         serializer = EmailOTPSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        user = User.objects.filter(
+        user = users_awaiting_verification().filter(
             email__iexact=serializer.validated_data["email"],
-            is_active=False,
         ).first()
         if user is None:
             return Response({"detail": "Email or verification code is invalid."}, status=status.HTTP_400_BAD_REQUEST)
@@ -106,9 +105,8 @@ class ResendEmailOTPAPIView(APIView):
     def post(self, request):
         serializer = EmailSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        user = User.objects.filter(
+        user = users_awaiting_verification().filter(
             email__iexact=serializer.validated_data["email"],
-            is_active=False,
         ).first()
         generic_response = {"detail": "If that account needs verification, a code has been sent."}
         if user is None:
@@ -192,7 +190,7 @@ class DashboardAPIView(APIView):
                 "category": budget.category.name,
                 "spent": str(spent),
                 "limit": str(budget.monthly_limit),
-                "percentage": round(float(spent / budget.monthly_limit * 100), 1),
+                "percentage": budget.percentage_used(spent),
             })
 
         return Response({

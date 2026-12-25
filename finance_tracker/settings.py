@@ -163,6 +163,9 @@ REST_FRAMEWORK = {
         "email_otp": "10/hour",
         "login": "10/hour",
     },
+    # Number of trusted reverse proxies in front of Django. With 0, the
+    # client-supplied X-Forwarded-For header is ignored by rate limiting.
+    "NUM_PROXIES": int(os.environ.get("DJANGO_NUM_PROXIES", "0")),
 }
 
 SIMPLE_JWT = {

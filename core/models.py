@@ -1,5 +1,8 @@
+from decimal import Decimal
+
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.core.validators import MinValueValidator
 from django.db import models
 from django.db.models import Q
 
@@ -28,7 +31,11 @@ class Category(models.Model):
 
 class Budget(models.Model):
     category = models.ForeignKey(Category, on_delete=models.CASCADE, related_name="budgets")
-    monthly_limit = models.DecimalField(max_digits=10, decimal_places=2)
+    monthly_limit = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal("0.01"))],
+    )
     month = models.DateField(help_text="Use the first day of the month.")
 
     class Meta:
@@ -47,6 +54,12 @@ class Budget(models.Model):
         if self.month and self.category_id and self.category.type != Category.Type.EXPENSE:
             raise ValidationError({"category": "Budgets can only be assigned to expense categories."})
 
+    def percentage_used(self, spent):
+        """Return spending as a percentage, tolerating old zero-limit rows."""
+        if self.monthly_limit <= 0:
+            return 0.0
+        return round(float(spent / self.monthly_limit * 100), 1)
+
     def __str__(self):
         return f"{self.category} — {self.month:%B %Y}"
 
@@ -54,7 +67,11 @@ class Budget(models.Model):
 class Transaction(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="transactions")
     category = models.ForeignKey(Category, on_delete=models.PROTECT, related_name="transactions")
-    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    amount = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal("0.01"))],
+    )
     date = models.DateField()
     description = models.CharField(max_length=255, blank=True)
 

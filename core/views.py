@@ -2,11 +2,13 @@
 
 import calendar
 import csv
+import hmac
+import logging
 import re
+import secrets
 from datetime import date, timedelta
 from decimal import Decimal
 
-from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.db import DatabaseError, connection
 from django.db import transaction as db_transaction
@@ -29,7 +31,13 @@ from .enable_banking import (
 )
 from .forms import BudgetForm, EmailOTPForm, SignUpForm, TransactionForm
 from .models import BankAccount, BankConnection, BankTransaction, Budget, Category, EmailOTP, Transaction
-from .otp_service import issue_email_otp, verify_email_otp
+from .otp_service import (
+    issue_email_otp,
+    users_awaiting_verification,
+    verify_email_otp,
+)
+
+logger = logging.getLogger(__name__)
 
 
 @require_GET
@@ -79,6 +87,20 @@ def landing_view(request):
     return render(request, "core/landing.html")
 
 
+def _send_verification_code(request, user, success_message):
+    """Email a code, telling the user to retry if the mail server fails."""
+    try:
+        issue_email_otp(user)
+    except Exception:
+        logger.exception("Could not send a verification email")
+        messages.error(
+            request,
+            "We could not send your verification email. Please request a new code.",
+        )
+    else:
+        messages.success(request, success_message)
+
+
 def signup_view(request):
     if request.user.is_authenticated:
         return redirect("dashboard")
@@ -89,8 +111,9 @@ def signup_view(request):
         user.is_active = False
         user.save()
         request.session["pending_email_otp_user_id"] = user.pk
-        issue_email_otp(user)
-        messages.success(request, "We sent a six-digit verification code to your email.")
+        _send_verification_code(
+            request, user, "We sent a six-digit verification code to your email."
+        )
         return redirect("verify_email")
 
     return render(request, "core/signup.html", {"form": form})
@@ -100,7 +123,7 @@ def _pending_email_user(request):
     user_id = request.session.get("pending_email_otp_user_id")
     if not user_id:
         return None
-    return get_user_model().objects.filter(pk=user_id, is_active=False).first()
+    return users_awaiting_verification().filter(pk=user_id).first()
 
 
 def verify_email_view(request):
@@ -148,8 +171,9 @@ def resend_email_otp_view(request):
         messages.warning(request, "Please wait a minute before requesting another code.")
         return redirect("verify_email")
 
-    issue_email_otp(user)
-    messages.success(request, "A new verification code was sent to your email.")
+    _send_verification_code(
+        request, user, "A new verification code was sent to your email."
+    )
     return redirect("verify_email")
 
 

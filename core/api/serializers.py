@@ -142,5 +142,5 @@ class BudgetSerializer(serializers.ModelSerializer):
             date__month=instance.month.month,
         ).aggregate(total=Sum("amount"))["total"] or 0
         data["spent"] = str(spent)
-        data["percentage"] = round(float(spent / instance.monthly_limit * 100), 1)
+        data["percentage"] = instance.percentage_used(spent)
         return data
