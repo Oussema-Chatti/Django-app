@@ -9,11 +9,11 @@ import secrets
 from datetime import date, timedelta
 from decimal import Decimal
 
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import DatabaseError, connection
 from django.db import transaction as db_transaction
 from django.db.models import Q, Sum
-from django.contrib import messages
 from django.http import HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -30,7 +30,15 @@ from .enable_banking import (
     start_authorization,
 )
 from .forms import BudgetForm, EmailOTPForm, SignUpForm, TransactionForm
-from .models import BankAccount, BankConnection, BankTransaction, Budget, Category, EmailOTP, Transaction
+from .models import (
+    BankAccount,
+    BankConnection,
+    BankTransaction,
+    Budget,
+    Category,
+    EmailOTP,
+    Transaction,
+)
 from .otp_service import (
     issue_email_otp,
     users_awaiting_verification,

@@ -3,7 +3,6 @@ from rest_framework_simplejwt.views import TokenRefreshView
 
 from . import views
 
-
 urlpatterns = [
     path("auth/signup/", views.SignupAPIView.as_view(), name="api_signup"),
     path("auth/verify-email/", views.VerifyEmailAPIView.as_view(), name="api_verify_email"),

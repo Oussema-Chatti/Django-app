@@ -6,7 +6,6 @@ from urllib.parse import urlparse
 
 from django.conf import settings
 
-
 API_BASE_URL = "https://api.enablebanking.com"
 
 

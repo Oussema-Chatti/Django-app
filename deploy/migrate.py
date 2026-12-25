@@ -8,7 +8,6 @@ import django
 from django.core.management import call_command
 from django.db import connection
 
-
 # Running this file directly puts /app/deploy on sys.path. Django's project
 # package lives in /app, so add the project root before django.setup().
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))

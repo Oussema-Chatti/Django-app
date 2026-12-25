@@ -2,15 +2,14 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from django.db.models import Q, Sum
-from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import generics, permissions, status
-from rest_framework.response import Response
 from rest_framework.exceptions import ValidationError
+from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
-from rest_framework_simplejwt.views import TokenObtainPairView
 from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.views import TokenObtainPairView
 
 from core.models import Budget, Category, Transaction
 from core.otp_service import (
@@ -20,6 +19,7 @@ from core.otp_service import (
 )
 from core.throttling import LoginRateThrottle
 from core.views import ensure_default_categories
+
 from .serializers import (
     BudgetSerializer,
     CategorySerializer,

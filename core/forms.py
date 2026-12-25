@@ -113,7 +113,7 @@ class BudgetForm(forms.ModelForm):
             year, month = map(int, value.split("-"))
             return date(year, month, 1)
         except (ValueError, AttributeError):
-            raise forms.ValidationError("Choose a valid budget month.")
+            raise forms.ValidationError("Choose a valid budget month.") from None
 
 
 class TransactionForm(forms.ModelForm):

@@ -4,7 +4,6 @@ from rest_framework import serializers
 
 from core.models import Budget, Category, Transaction
 
-
 User = get_user_model()
 
 
@@ -133,6 +132,7 @@ class BudgetSerializer(serializers.ModelSerializer):
     def to_representation(self, instance):
         data = super().to_representation(instance)
         from django.db.models import Sum
+
         from core.models import Transaction
 
         spent = Transaction.objects.filter(
