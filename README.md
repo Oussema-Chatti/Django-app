@@ -14,4 +14,7 @@ python manage.py runserver
 
 Run the tests with `python manage.py test` in the same terminal.
 
+Docker Compose backs up the database every day. See
+[docs/backups.md](docs/backups.md) for where the files go and how to restore one.
+
 To deploy with Kubernetes, HTTPS, and Sentry, see [docs/cloud-stack.md](docs/cloud-stack.md).

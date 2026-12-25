@@ -80,6 +80,24 @@ redis:
   enabled: true
   image: redis:8-alpine
 
+# Scheduled database backups, kept on their own volume. See docs/backups.md.
+backup:
+  enabled: true
+  intervalHours: 24
+  keepDays: 14
+  storage: 5Gi
+  # Empty uses the cluster's default storage class.
+  storageClassName: ""
+  # Copy backups outside the cluster with rclone. Without this, losing the
+  # cluster loses the backups too.
+  offsite:
+    enabled: false
+    image: rclone/rclone:1.76.1
+    # Destination, as <remote>:<path>, using a remote from rclone.conf.
+    destination: "offsite:"
+    # Secret holding the rclone configuration under the key rclone.conf.
+    secretName: fintrack-rclone
+
 monitoring:
   serviceMonitor:
     enabled: true

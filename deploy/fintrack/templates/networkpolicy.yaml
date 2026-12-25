@@ -88,6 +88,11 @@ spec:
         - podSelector:
             matchLabels:
               {{- include "fintrack.selectorLabels" . | nindent 14 }}
+        {{- if .Values.backup.enabled }}
+        - podSelector:
+            matchLabels:
+              app: fintrack-backup
+        {{- end }}
       ports:
         - protocol: TCP
           port: 5432

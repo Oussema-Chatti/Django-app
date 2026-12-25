@@ -111,6 +111,55 @@ jobs:
           helm template fintrack deploy/fintrack > /dev/null
           helm template fintrack deploy/fintrack \
             --set https.enabled=true --set https.host=fintrack.example.com > /dev/null
+          helm template fintrack deploy/fintrack \
+            --set backup.offsite.enabled=true > /dev/null
+
+  backup:
+    name: Backup and restore
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Start the app with Docker Compose
+        run: |
+          cp .env.example .env
+          docker compose up --build --detach --wait --wait-timeout 300
+      - name: Back up, lose data, and restore it
+        run: |
+          count() {
+            docker compose exec -T db psql -U fintrack -d fintrack -Atc \
+              "SELECT count(*) FROM auth_user WHERE username = 'backup-test'"
+          }
+          docker compose exec -T db psql -U fintrack -d fintrack -c \
+            "INSERT INTO auth_user (username, password, email, first_name, last_name, is_superuser, is_staff, is_active, date_joined)
+             VALUES ('backup-test', '', '', '', '', false, false, true, now())"
+          sleep 1  # Backup names have one-second precision.
+          docker compose exec -T backup sh /scripts/backup.sh once
+          file="$(docker compose exec -T backup sh -c 'ls /backups | tail -n 1')"
+          docker compose exec -T backup sh /scripts/restore.sh --check "$file"
+
+          docker compose exec -T db psql -U fintrack -d fintrack -c \
+            "DELETE FROM auth_user WHERE username = 'backup-test'"
+          test "$(count)" = 0
+
+          docker compose stop web
+          docker compose exec -T backup sh /scripts/restore.sh "$file"
+          docker compose up --detach --wait --wait-timeout 120
+          test "$(count)" = 1
+      - name: Copy backups with rclone
+        run: |
+          image="$(helm show values deploy/fintrack | yq .backup.offsite.image)"
+          docker run --rm --entrypoint sh \
+            --env OFFSITE_DESTINATION=/copy \
+            --volume "$PWD/backups:/backups:ro" \
+            --volume "$PWD/deploy/fintrack/files:/scripts:ro" \
+            "$image" -c 'sh /scripts/offsite.sh once &&
+              sh /scripts/offsite.sh healthy && ls /copy/fintrack-*.dump'
+      - name: Show logs
+        if: failure()
+        run: docker compose logs --no-color
 
   image:
     name: Image build and scan

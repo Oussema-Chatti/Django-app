@@ -12,6 +12,30 @@ services:
       timeout: 5s
       retries: 10
 
+  # Daily database backups. See docs/backups.md for restoring them.
+  backup:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+    command: ["sh", "/scripts/backup.sh", "loop"]
+    volumes:
+      - ./deploy/fintrack/files:/scripts:ro
+      # A folder, not a volume, so "docker compose down -v" cannot delete it.
+      - ${BACKUP_PATH:-./backups}:/backups
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "sh", "/scripts/backup.sh", "healthy"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
   # A cache only: it holds rate-limit counters and is not persisted.
   redis:
     image: redis:8-alpine

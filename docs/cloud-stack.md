@@ -13,10 +13,13 @@ network access, and metrics.
 - F5 NGINX Ingress Controller handles incoming HTTP traffic and distributes
   requests to ready Django pods.
 - NetworkPolicies limit app ingress to NGINX and Prometheus, app egress to
-  PostgreSQL, Redis, DNS, HTTPS, and SMTP, and PostgreSQL ingress to the app pods.
+  PostgreSQL, Redis, DNS, HTTPS, and SMTP, and PostgreSQL ingress to
+  the app and backup pods.
 - `django-prometheus` exposes application and database metrics on `/metrics`.
 - Redis shares login rate limits between the Django pods. It is only a cache;
   logins and signups fail while it is down, so the limits cannot be bypassed.
+- A backup pod saves the database daily to its own volume. See
+  [backups.md](backups.md) for restoring and for copying backups off the cluster.
 - Prometheus and Grafana are installed with `kube-prometheus-stack`.
 - Ansible runs the local Docker, Helm, and kubectl commands as one repeatable
   deployment workflow.
