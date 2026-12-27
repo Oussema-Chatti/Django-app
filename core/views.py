@@ -21,6 +21,8 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from .bank_forms import BankConnectForm
 from .bank_jobs import request_sync
+from .categories import ensure_default_categories
+from .currencies import currency_for
 from .enable_banking import (
     EnableBankingError,
     create_session,
@@ -62,31 +64,6 @@ def health_view(request):
 def liveness_view(request):
     """Report that the Django process is responding without checking its DB."""
     return JsonResponse({"status": "alive"})
-
-DEFAULT_CATEGORIES = (
-    (Category.Type.INCOME, "Salary"),
-    (Category.Type.INCOME, "Other income"),
-    (Category.Type.EXPENSE, "Housing"),
-    (Category.Type.EXPENSE, "Food"),
-    (Category.Type.EXPENSE, "Transport"),
-    (Category.Type.EXPENSE, "Utilities"),
-    (Category.Type.EXPENSE, "Health"),
-    (Category.Type.EXPENSE, "Shopping"),
-    (Category.Type.EXPENSE, "Other expense"),
-)
-
-
-def ensure_default_categories(user):
-    """Add the starter categories that are missing from a user's account."""
-    existing = set(
-        Category.objects.filter(user=user).values_list("type", "name")
-    )
-    missing = [
-        Category(user=user, type=category_type, name=name)
-        for category_type, name in DEFAULT_CATEGORIES
-        if (category_type, name) not in existing
-    ]
-    Category.objects.bulk_create(missing, ignore_conflicts=True)
 
 
 def landing_view(request):
@@ -209,6 +186,7 @@ def _monthly_transactions(user, year, month):
 
 def _dashboard_context(user, year, month):
     ensure_default_categories(user)
+    currency = currency_for(user)
 
     transactions = _monthly_transactions(user, year, month)
     totals = transactions.aggregate(
@@ -262,6 +240,11 @@ def _dashboard_context(user, year, month):
             }
         )
 
+    budget_limit = sum((item["limit"] for item in budget_progress), Decimal("0"))
+    budget_spent = sum((item["spent"] for item in budget_progress), Decimal("0"))
+    budget_percentage = budget_spent / budget_limit * 100 if budget_limit else Decimal("0")
+    largest_spend = max((row["total"] for row in spending_rows), default=Decimal("0"))
+
     trend_months = []
     current_month_index = (year - 1) * 12 + month - 1
     first_month_index = max(0, current_month_index - 5)
@@ -301,19 +284,39 @@ def _dashboard_context(user, year, month):
         "total_expenses": expenses,
         "net_balance": income - expenses,
         "budget_progress": budget_progress,
+        "budget_total": {
+            "limit": budget_limit,
+            "spent": budget_spent,
+            "left": budget_limit - budget_spent,
+            "over": budget_spent - budget_limit,
+            "percentage": round(budget_percentage),
+            "bar_percentage": min(budget_percentage, Decimal("100")),
+        },
         "transactions": transactions,
         "transaction_form": TransactionForm(
             user=user,
             initial={"date": date(year, month, 1)},
         ),
-        "spending_chart": {
-            "labels": [row["category__name"] for row in spending_rows],
-            "values": [float(row["total"]) for row in spending_rows],
-        },
+        "spending_by_category": [
+            {
+                "category": row["category__name"],
+                "total": row["total"],
+                "bar_percentage": row["total"] / largest_spend * 100,
+            }
+            for row in sorted(
+                spending_rows, key=lambda row: row["total"], reverse=True
+            )
+        ],
+        "trend_net": sum(income_values) - sum(expense_values),
         "trend_chart": {
             "labels": trend_labels,
             "income": income_values,
             "expenses": expense_values,
+            "currency": {
+                "code": currency.code,
+                "symbol": currency.symbol,
+                "decimals": currency.decimals,
+            },
         },
     }
 
@@ -391,6 +394,14 @@ def budgets_view(request):
         "core/budgets.html",
         {"form": form, "budgets": budgets},
     )
+
+
+@login_required
+@require_http_methods(["POST"])
+def delete_budget(request, pk):
+    """Remove a spending limit. Its transactions stay."""
+    get_object_or_404(Budget, pk=pk, category__user=request.user).delete()
+    return redirect("budgets")
 
 
 @login_required
@@ -472,6 +483,7 @@ def export_transactions_csv(request):
     if period is None:
         return HttpResponseBadRequest("Choose a valid month and year.")
 
+    currency = currency_for(request.user)
     year, month = period
     rows = _monthly_transactions(request.user, year, month).order_by(
         "date", "pk"
@@ -488,7 +500,7 @@ def export_transactions_csv(request):
                 transaction.date.isoformat(),
                 transaction.category.get_type_display(),
                 transaction.category.name,
-                transaction.amount,
+                currency.round(transaction.amount),
                 transaction.description,
             ]
         )

@@ -85,12 +85,12 @@ controller service listed by `kubectl get svc -n nginx-ingress` if it differs:
 kubectl port-forward --address 0.0.0.0 -n nginx-ingress svc/nginx-ingress-nginx-ingress-controller 8080:80
 ```
 
-Open `http://localhost:8080`. For phone access on the same Wi-Fi, replace
-`localhost` with the computer's LAN IP and set `EXPO_PUBLIC_API_BASE_URL` in
-`mobile/.env` to `http://<computer-lan-ip>:8080` (the app adds `/api/v1` to API
-requests). Add that same LAN IP to `DJANGO_ALLOWED_HOSTS` in `.env`, then rerun
-the playbook so Kubernetes receives the update. Restart Expo after changing its
-environment file. Your firewall must allow inbound traffic on port 8080.
+Open `http://localhost:8080`. To use the phone app with this setup, start Expo
+with `FINTRACK_BACKEND_URL` set; the Expo dev server forwards API requests there:
+
+```powershell
+$env:FINTRACK_BACKEND_URL = "http://localhost:8080"; npm --prefix mobile start
+```
 
 Forward Grafana locally:
 

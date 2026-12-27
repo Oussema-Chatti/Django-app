@@ -85,6 +85,7 @@ MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
+    "core.middleware.ApiLanguageMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
@@ -191,6 +192,8 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 
 LANGUAGE_CODE = "en-us"
+# Languages of the mobile app.
+LANGUAGES = [("en", "English"), ("fr", "French"), ("ar", "Arabic")]
 TIME_ZONE = "Africa/Tunis"
 USE_I18N = True
 USE_TZ = True
@@ -224,6 +227,8 @@ REST_FRAMEWORK = {
         "signup": "5/hour",
         "email_otp": "10/hour",
         "login": "10/hour",
+        "account_password": "10/hour",
+        "receipt": "60/hour",
     },
     "NUM_PROXIES": NUM_PROXIES,
 }

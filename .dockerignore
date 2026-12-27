@@ -1,5 +1,6 @@
 .git
 .venv
+.venv-ansible
 venv
 __pycache__
 *.py[cod]

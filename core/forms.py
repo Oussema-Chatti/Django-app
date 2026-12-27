@@ -4,14 +4,28 @@ from django import forms
 from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
 
+from .currencies import amount_error, currency_for
 from .models import Budget, Category, Transaction
+
+
+def use_currency(field, user):
+    """Label an amount field with the user's currency and allow its decimals."""
+    currency = currency_for(user)
+    field.label = f"{field.label} ({currency.code})"
+    field.widget.attrs["step"] = str(currency.smallest)
+
+
+def clean_amount(user, value):
+    if error := amount_error(user, value):
+        raise forms.ValidationError(error)
+    return value
 
 
 class StyledAuthenticationForm(AuthenticationForm):
     username = forms.CharField(
         widget=forms.TextInput(
             attrs={
-                "class": "field mt-1",
+                "class": "field",
                 "autofocus": True,
                 "autocomplete": "username",
                 "placeholder": "Your username",
@@ -21,7 +35,7 @@ class StyledAuthenticationForm(AuthenticationForm):
     password = forms.CharField(
         widget=forms.PasswordInput(
             attrs={
-                "class": "field mt-1",
+                "class": "field",
                 "autocomplete": "current-password",
                 "placeholder": "Your password",
             }
@@ -102,10 +116,15 @@ class BudgetForm(forms.ModelForm):
 
     def __init__(self, *args, user, **kwargs):
         super().__init__(*args, **kwargs)
+        self.user = user
+        use_currency(self.fields["monthly_limit"], user)
         self.fields["category"].queryset = Category.objects.filter(user=user, type=Category.Type.EXPENSE)
         self.fields["category"].widget.attrs["class"] = "field"
         initial_month = self.initial.get("month") or date.today().replace(day=1)
         self.initial["month"] = initial_month.strftime("%Y-%m")
+
+    def clean_monthly_limit(self):
+        return clean_amount(self.user, self.cleaned_data["monthly_limit"])
 
     def clean_month(self):
         value = self.cleaned_data["month"]
@@ -130,10 +149,14 @@ class TransactionForm(forms.ModelForm):
     def __init__(self, *args, user, category_type=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.user = user
+        use_currency(self.fields["amount"], user)
         self.fields["category"].queryset = Category.objects.filter(user=user)
         if category_type:
             self.fields["category"].queryset = self.fields["category"].queryset.filter(type=category_type)
             self.fields["category"].label = "Income category" if category_type == Category.Type.INCOME else "Expense category"
+
+    def clean_amount(self):
+        return clean_amount(self.user, self.cleaned_data["amount"])
 
     def save(self, commit=True):
         transaction = super().save(commit=False)

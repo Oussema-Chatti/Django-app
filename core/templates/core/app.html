@@ -1,0 +1,43 @@
+{% extends "core/base.html" %}
+{% block body %}
+  {% with page=request.resolver_match.url_name %}
+  <div class="flex min-h-screen">
+    <aside class="sticky top-0 hidden h-screen w-60 shrink-0 flex-col justify-between border-r border-line bg-white p-6 lg:flex">
+      <div class="space-y-6">
+        <a class="flex items-center gap-3 px-2 font-display text-[22px] font-semibold tracking-tight" href="{% url 'dashboard' %}"><span class="brand-mark"><span class="icon" aria-hidden="true">savings</span></span>Fintrack</a>
+        <nav class="space-y-1" aria-label="Main menu">
+          <a class="side-link" href="{% url 'dashboard' %}" {% if page == 'dashboard' %}aria-current="page"{% endif %}><span class="icon" aria-hidden="true">home</span>Overview</a>
+          <a class="side-link" href="{% url 'income_create' %}" {% if page == 'income_create' %}aria-current="page"{% endif %}><span class="icon" aria-hidden="true">payments</span>Add income</a>
+          <a class="side-link" href="{% url 'budgets' %}" {% if page == 'budgets' %}aria-current="page"{% endif %}><span class="icon" aria-hidden="true">flag</span>Budgets</a>
+          <a class="side-link" href="{% url 'bank_connections' %}" {% if page == 'bank_connections' or page == 'bank_connect' %}aria-current="page"{% endif %}><span class="icon" aria-hidden="true">account_balance</span>Bank imports</a>
+        </nav>
+      </div>
+      <div class="flex items-center gap-3 border-t border-line px-2 pt-4">
+        <span class="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-secondary font-semibold uppercase text-secondary-ink" aria-hidden="true">{{ user.get_username|slice:":1" }}</span>
+        <div class="min-w-0"><p class="truncate text-sm font-semibold">{{ user.get_username }}</p><form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="text-xs text-ink-muted hover:text-primary hover:underline">Log out</button></form></div>
+      </div>
+    </aside>
+
+    <div class="flex min-w-0 flex-1 flex-col pb-24 lg:pb-0">
+      <div class="flex items-center justify-between bg-brand px-5 py-3 text-white lg:hidden">
+        <a class="flex items-center gap-2 font-display text-lg font-semibold" href="{% url 'dashboard' %}"><span class="icon" aria-hidden="true">savings</span>Fintrack</a>
+        <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="inline-flex items-center gap-2 text-sm font-medium"><span class="icon" aria-hidden="true">logout</span>Log out</button></form>
+      </div>
+      {% block page %}
+      <header class="page-header">
+        <div><h1 class="page-title">{% block heading %}{% endblock %}</h1><p class="page-subtitle">{% block subheading %}{% endblock %}</p></div>
+      </header>
+      <main class="page-body">{% block content %}{% endblock %}</main>
+      {% endblock %}
+    </div>
+
+    <nav class="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-line bg-white px-2 py-2 lg:hidden" aria-label="Mobile menu">
+      <a class="tab-link" href="{% url 'dashboard' %}" {% if page == 'dashboard' %}aria-current="page"{% endif %}><span class="icon" aria-hidden="true">home</span>Home</a>
+      <a class="tab-link" href="{% url 'budgets' %}" {% if page == 'budgets' %}aria-current="page"{% endif %}><span class="icon" aria-hidden="true">flag</span>Budgets</a>
+      <a class="-mt-8 grid h-14 w-14 place-items-center rounded-full bg-primary text-white shadow-lg" href="{% url 'dashboard' %}#add-transaction" aria-label="Add transaction"><span class="icon !text-[28px]" aria-hidden="true">add</span></a>
+      <a class="tab-link" href="{% url 'income_create' %}" {% if page == 'income_create' %}aria-current="page"{% endif %}><span class="icon" aria-hidden="true">payments</span>Income</a>
+      <a class="tab-link" href="{% url 'bank_connections' %}" {% if page == 'bank_connections' or page == 'bank_connect' %}aria-current="page"{% endif %}><span class="icon" aria-hidden="true">account_balance</span>Banks</a>
+    </nav>
+  </div>
+  {% endwith %}
+{% endblock %}

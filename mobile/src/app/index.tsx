@@ -8,5 +8,5 @@ export default function Index() {
   const [destination, setDestination] = useState<'/login' | '/dashboard' | null>(null);
   useEffect(() => { hasSession().then((active) => setDestination(active ? '/dashboard' : '/login')); }, []);
   if (destination) return <Redirect href={destination} />;
-  return <View style={{ flex: 1, justifyContent: 'center' }}><ActivityIndicator color={colors.green} /></View>;
+  return <View style={{ flex: 1, justifyContent: 'center' }}><ActivityIndicator color={colors.primary} /></View>;
 }

@@ -32,8 +32,8 @@ class Category(models.Model):
 class Budget(models.Model):
     category = models.ForeignKey(Category, on_delete=models.CASCADE, related_name="budgets")
     monthly_limit = models.DecimalField(
-        max_digits=10,
-        decimal_places=2,
+        max_digits=11,
+        decimal_places=3,
         validators=[MinValueValidator(Decimal("0.01"))],
     )
     month = models.DateField(help_text="Use the first day of the month.")
@@ -68,8 +68,8 @@ class Transaction(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="transactions")
     category = models.ForeignKey(Category, on_delete=models.PROTECT, related_name="transactions")
     amount = models.DecimalField(
-        max_digits=10,
-        decimal_places=2,
+        max_digits=11,
+        decimal_places=3,
         validators=[MinValueValidator(Decimal("0.01"))],
     )
     date = models.DateField()
@@ -209,6 +209,24 @@ class BankTransaction(models.Model):
 
     def __str__(self):
         return f"{self.booked_on}: {self.direction} {self.amount} {self.currency}"
+
+
+class UserProfile(models.Model):
+    """Optional profile details that Django's user model does not have."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="profile",
+    )
+    # A small JPEG made by core.accounts. Kept in the database so that every pod
+    # can read it and the database backups include it.
+    avatar = models.BinaryField(null=True, blank=True)
+    # A code from core.currencies.
+    currency = models.CharField(max_length=3, default="USD")
+
+    def __str__(self):
+        return f"Profile of {self.user}"
 
 
 class EmailOTP(models.Model):

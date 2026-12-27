@@ -1,0 +1,51 @@
+{% extends "core/base.html" %}
+{% block body %}
+  <header class="sticky top-0 z-40 border-b border-line bg-white">
+    <nav class="mx-auto flex max-w-[1200px] items-center justify-between gap-5 px-5 py-3 lg:px-6" aria-label="Main navigation">
+      <a class="flex shrink-0 items-center gap-3 font-display text-[22px] font-semibold tracking-tight" href="{% url 'landing' %}"><span class="brand-mark"><span class="icon" aria-hidden="true">savings</span></span>Fintrack</a>
+      <div class="hidden items-center gap-1 lg:flex">
+        <a class="site-link" data-section-link="features" href="{% url 'landing' %}#features">Features</a>
+        <a class="site-link" data-section-link="insights" href="{% url 'landing' %}#insights">Finance hub</a>
+        <a class="site-link" data-section-link="money-notes" href="{% url 'landing' %}#money-notes">Blog</a>
+        <a class="site-link" data-section-link="pricing" href="{% url 'landing' %}#pricing">Pricing</a>
+        <a class="site-link" data-section-link="help" href="{% url 'landing' %}#help">Help</a>
+      </div>
+      <div class="hidden shrink-0 items-center gap-2 lg:flex"><a class="btn btn-text" href="{% url 'login' %}">Log in</a><a class="btn btn-primary" href="{% url 'signup' %}">Open the app</a></div>
+      <details class="relative lg:hidden"><summary class="grid h-10 w-10 cursor-pointer list-none place-items-center rounded-xl bg-tint" aria-label="Menu"><span class="icon" aria-hidden="true">menu</span></summary>
+        <div class="absolute right-0 top-full mt-3 flex w-64 flex-col gap-1 rounded-[20px] border border-line bg-white p-3 shadow-lg">
+          <a class="site-link" data-section-link="features" href="{% url 'landing' %}#features">Features</a>
+          <a class="site-link" data-section-link="insights" href="{% url 'landing' %}#insights">Finance hub</a>
+          <a class="site-link" data-section-link="money-notes" href="{% url 'landing' %}#money-notes">Blog</a>
+          <a class="site-link" data-section-link="pricing" href="{% url 'landing' %}#pricing">Pricing</a>
+          <a class="site-link" data-section-link="help" href="{% url 'landing' %}#help">Help</a>
+          <a class="site-link border-t border-line" href="{% url 'login' %}">Log in</a>
+          <a class="btn btn-primary" href="{% url 'signup' %}">Open the app</a>
+        </div>
+      </details>
+    </nav>
+  </header>
+  <main class="mx-auto max-w-[1200px] px-5 py-8 lg:px-6">{% block content %}{% endblock %}</main>
+{% endblock %}
+{% block scripts %}
+  <script>
+    (() => {
+      const links = [...document.querySelectorAll('[data-section-link]')];
+      const sections = [...new Set(links.map(link => document.getElementById(link.dataset.sectionLink)).filter(Boolean))];
+      if (!links.length || !sections.length) return;
+      sections.sort((a, b) => a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
+      const update = () => {
+        const current = sections.filter(section => {
+          const bounds = section.getBoundingClientRect();
+          return bounds.top <= 220 && bounds.bottom > 90;
+        }).at(-1);
+        links.forEach(link => {
+          if (current && link.dataset.sectionLink === current.id) link.setAttribute('aria-current', 'location');
+          else link.removeAttribute('aria-current');
+        });
+      };
+      document.addEventListener('scroll', update, {passive:true});
+      window.addEventListener('hashchange', update);
+      update();
+    })();
+  </script>
+{% endblock %}

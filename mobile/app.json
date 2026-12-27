@@ -3,7 +3,6 @@
     "name": "Fintrack",
     "slug": "fintrack-mobile",
     "scheme": "fintrack",
-    "scheme": "fintrack",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -25,7 +24,24 @@
     },
     "plugins": [
       "expo-router",
-      "expo-secure-store"
+      "expo-secure-store",
+      "expo-font",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Fintrack uses the photo you choose as your profile picture.",
+          "cameraPermission": "Fintrack uses the camera to scan receipts.",
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Fintrack uses the camera to scan receipts.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ]
     ]
   }
 }
