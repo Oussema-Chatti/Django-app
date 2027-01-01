@@ -113,6 +113,28 @@ jobs:
             --set https.enabled=true --set https.host=fintrack.example.com > /dev/null
           helm template fintrack deploy/fintrack \
             --set backup.offsite.enabled=true > /dev/null
+          helm template fintrack deploy/fintrack \
+            --values deploy/aws/values.yaml > /dev/null
+
+  terraform:
+    name: Terraform
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: deploy/aws
+    env:
+      TERRAFORM: docker run --rm --volume ${{ github.workspace }}/deploy/aws:/aws --workdir /aws hashicorp/terraform:1.17.3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: $TERRAFORM fmt -check -diff
+      - run: $TERRAFORM init -backend=false -input=false -lockfile=readonly
+      - run: $TERRAFORM validate
+      # Uses a fake AWS, so it needs no account.
+      - run: $TERRAFORM test
+      - run: shellcheck deploy.sh
 
   backup:
     name: Backup and restore

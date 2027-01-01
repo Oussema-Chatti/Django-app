@@ -103,6 +103,9 @@
           - controller.service.type=LoadBalancer
           - --set
           - controller.enableSnippets=true
+          # Without a domain, the app's Ingress has no host name.
+          - --set
+          - controller.allowEmptyIngressHost=true
           - --set
           - controller.replicaCount=2
           - --set

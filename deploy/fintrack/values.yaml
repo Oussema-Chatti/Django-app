@@ -108,6 +108,9 @@ backup:
     destination: "offsite:"
     # Secret holding the rclone configuration under the key rclone.conf.
     secretName: fintrack-rclone
+    # Let the pod read the AWS role of the server it runs on, so rclone.conf
+    # needs no keys.
+    instanceMetadata: false
 
 monitoring:
   serviceMonitor:

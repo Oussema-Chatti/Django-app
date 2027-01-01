@@ -19,3 +19,5 @@ node_modules
 .vscode
 .idea
 backups
+# Holds Terraform state, keys and passwords.
+deploy/aws

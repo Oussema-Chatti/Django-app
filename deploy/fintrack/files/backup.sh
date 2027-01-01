@@ -27,6 +27,11 @@ once)
     trap 'rm -f "$file.partial"' EXIT
     # Left behind if an earlier backup was killed part-way.
     find "$dir" -name 'fintrack-*.partial' -mmin +60 -exec rm -f {} +
+    # On a new server, this can start before PostgreSQL does.
+    for _ in $(seq 30); do
+        pg_isready --quiet && break
+        sleep 2
+    done
     pg_dump --format=custom --no-owner --no-privileges --file="$file.partial"
     # Read the whole archive back before trusting it.
     pg_restore --file=/dev/null "$file.partial"
