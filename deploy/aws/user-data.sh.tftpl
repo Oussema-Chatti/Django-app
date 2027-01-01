@@ -1,0 +1,11 @@
+#!/bin/bash
+# Runs once, when the server first starts.
+set -euo pipefail
+
+# The chart uses the NGINX ingress controller, which binds port 80 itself, so
+# k3s does not need its own ingress controller and load balancer.
+curl --fail --silent --show-error --location --retry 10 --retry-delay 5 --retry-all-errors \
+  --output /tmp/install-k3s.sh \
+  "https://raw.githubusercontent.com/k3s-io/k3s/${replace(k3s_version, "+", "%2B")}/install.sh"
+INSTALL_K3S_VERSION="${k3s_version}" sh /tmp/install-k3s.sh server \
+  --disable traefik --disable servicelb

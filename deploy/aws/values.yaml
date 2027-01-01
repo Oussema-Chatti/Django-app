@@ -1,0 +1,17 @@
+# Chart settings for one small server running k3s. deploy.sh adds the image and
+# the backup bucket.
+replicaCount: 1
+
+imagePullSecrets:
+  - name: fintrack-registry
+
+# Prometheus and Grafana need more memory than this server has.
+monitoring:
+  serviceMonitor:
+    enabled: false
+
+backup:
+  storage: 2Gi
+  offsite:
+    enabled: true
+    instanceMetadata: true

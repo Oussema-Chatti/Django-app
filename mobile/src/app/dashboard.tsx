@@ -1,11 +1,23 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
-import { api, clearTokens, Dashboard, Transaction, UserProfile } from '../lib/api';
-import { colors, money } from '../lib/ui';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { Avatar } from '../components/Avatar';
+import { ConfirmDelete, DeleteButton } from '../components/ConfirmDelete';
+import { budgetTone, Meter, Notice, Pill } from '../components/controls';
+import { CategoryTile, Icon } from '../components/Icon';
+import { Canopy, TabBar, useTabBarSpace } from '../components/layout';
+import { Text } from '../components/Text';
+import { api, Dashboard, Transaction, UserProfile } from '../lib/api';
+import { useCurrency } from '../lib/currency';
+import { translate, useI18n } from '../lib/i18n';
+import { colors, fonts, ui } from '../lib/ui';
 
-const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const formatPeriod = (month: number, year: number) => `${monthNames[month - 1]} ${year}`;
+const PREVIEW_COUNT = 8;
+
+function greeting() {
+  const hour = new Date().getHours();
+  return hour < 12 ? 'greeting.morning' : hour < 18 ? 'greeting.afternoon' : 'greeting.evening';
+}
 
 export default function DashboardScreen() {
   const today = new Date();
@@ -14,13 +26,15 @@ export default function DashboardScreen() {
   const [month, setMonth] = useState(initialMonth); const [year, setYear] = useState(initialYear);
   const [summary, setSummary] = useState<Dashboard | null>(null); const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [profile, setProfile] = useState<UserProfile | null>(null); const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
+  const [showAll, setShowAll] = useState(false); const [deleting, setDeleting] = useState<Transaction | null>(null);
+  const bottomSpace = useTabBarSpace(); const { money } = useCurrency(); const { t, month: monthName, shortMonth, category } = useI18n();
 
   const load = useCallback(async () => {
     setBusy(true); setError('');
     try {
       const [dashboard, rows, user] = await Promise.all([api.dashboard(month, year), api.transactions(month, year), api.me()]);
       setSummary(dashboard); setTransactions(rows); setProfile(user);
-    } catch (e) { setError(e instanceof Error ? e.message : 'Could not load your finances.'); }
+    } catch (e) { setError(e instanceof Error ? e.message : translate('home.error')); }
     finally { setBusy(false); }
   }, [month, year]);
   useEffect(() => {
@@ -33,55 +47,94 @@ export default function DashboardScreen() {
 
   function shiftMonth(amount: number) {
     const next = new Date(year, month - 1 + amount, 1);
-    setMonth(next.getMonth() + 1); setYear(next.getFullYear());
+    setMonth(next.getMonth() + 1); setYear(next.getFullYear()); setShowAll(false);
   }
-  async function signOut() { await clearTokens(); router.replace('/login'); }
 
-  const name = profile?.username || 'there';
-  return <View style={{ flex: 1, backgroundColor: '#fff' }}>
-    <ScrollView refreshControl={<RefreshControl refreshing={busy} onRefresh={load} tintColor={colors.green} />} contentContainerStyle={{ paddingBottom: 122 }}>
-      <View style={{ backgroundColor: '#328f8b', paddingTop: 52, paddingBottom: 30, paddingHorizontal: 20, borderBottomLeftRadius: 38, borderBottomRightRadius: 38 }}>
-        <View style={{ position: 'absolute', width: 180, height: 180, borderRadius: 90, borderWidth: 20, borderColor: 'rgba(255,255,255,0.045)', top: -72, right: 34 }} />
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 22 }}>
-          <View><Text style={{ color: '#d5eeeb', fontSize: 14 }}>Good {new Date().getHours() < 12 ? 'morning' : new Date().getHours() < 18 ? 'afternoon' : 'evening'},</Text><Text style={{ color: '#fff', fontSize: 21, fontWeight: '800', marginTop: 3 }}>{name}</Text></View>
-          <Pressable accessibilityLabel="Profile" onPress={() => router.push('/profile')} style={{ width: 44, height: 44, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.15)', alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: '#fff', fontSize: 21 }}>◉</Text></Pressable>
-        </View>
-        <View style={{ backgroundColor: '#287e7a', padding: 20, borderRadius: 23, marginBottom: -54, shadowColor: '#144c49', shadowOpacity: 0.22, shadowRadius: 18, shadowOffset: { width: 0, height: 12 }, elevation: 8 }}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}><Text style={{ color: '#e4f4f2', fontWeight: '700' }}>Total balance  ⌃</Text><Text style={{ color: '#c9e9e6', fontSize: 21 }}>•••</Text></View>
-          <Text style={{ color: '#fff', fontSize: 32, fontWeight: '800', marginTop: 5 }}>{summary ? `$ ${money(summary.totals.net_balance)}` : '$ 0.00'}</Text>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 22 }}>
-            <View><Text style={{ color: '#c8e7e5', fontSize: 14 }}>↓  Income</Text><Text style={{ color: '#fff', fontSize: 18, fontWeight: '700', marginTop: 5 }}>$ {money(summary?.totals.income ?? 0)}</Text></View>
-            <View style={{ alignItems: 'flex-end' }}><Text style={{ color: '#c8e7e5', fontSize: 14 }}>↑  Expenses</Text><Text style={{ color: '#fff', fontSize: 18, fontWeight: '700', marginTop: 5 }}>$ {money(summary?.totals.expenses ?? 0)}</Text></View>
+  const budgets = summary?.budgets ?? [];
+  const limit = budgets.reduce((total, item) => total + Number(item.limit), 0);
+  const spent = budgets.reduce((total, item) => total + Number(item.spent), 0);
+  const used = limit ? (spent / limit) * 100 : 0;
+  const nameOf = (item: Transaction) => item.description || category(item.category_name);
+  const signed = (item: Transaction) => money(item.amount, item.category_type === 'INCOME' ? '+' : '−');
+  const visible = showAll ? transactions : transactions.slice(0, PREVIEW_COUNT);
+
+  return <View style={ui.page}>
+    <ScrollView refreshControl={<RefreshControl refreshing={busy} onRefresh={load} tintColor={colors.primary} />} contentContainerStyle={{ paddingBottom: bottomSpace }}>
+      <Canopy paddingBottom={96}>
+        <View style={ui.row}>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('tab.profile')} onPress={() => router.push('/profile')} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flexShrink: 1 }}>
+            <Avatar profile={profile} size={40} />
+            <View style={{ flexShrink: 1 }}><Text style={[ui.small, { color: colors.brandSoft }]}>{t(greeting())}</Text><Text numberOfLines={1} style={[ui.heading, { color: '#FFFFFF' }]}>{profile?.first_name || profile?.username || t('greeting.there')}</Text></View>
+          </Pressable>
+          <View style={{ flexDirection: 'row', alignItems: 'center', borderRadius: 12, backgroundColor: colors.primary }}>
+            <MonthButton label={t('month.previous')} icon="back" onPress={() => shiftMonth(-1)} />
+            <Text style={{ color: '#FFFFFF', fontFamily: fonts.semibold, fontSize: 13 }}>{shortMonth(month)} {year}</Text>
+            <MonthButton label={t('month.next')} icon="next" onPress={() => shiftMonth(1)} />
           </View>
         </View>
-      </View>
+      </Canopy>
 
-      <View style={{ paddingHorizontal: 22, paddingTop: 82, gap: 24 }}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <View><Text style={{ color: colors.ink, fontSize: 18, fontWeight: '800' }}>Transactions</Text><Text style={{ color: colors.muted, fontSize: 13, marginTop: 4 }}>{formatPeriod(month, year)}</Text></View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}><Pressable onPress={() => shiftMonth(-1)}><Text style={{ color: colors.green, fontSize: 25 }}>‹</Text></Pressable><Pressable onPress={() => shiftMonth(1)}><Text style={{ color: colors.green, fontSize: 25 }}>›</Text></Pressable><Pressable onPress={() => router.push({ pathname: '/transaction', params: { month, year } })}><Text style={{ color: colors.muted, fontSize: 13, fontWeight: '700' }}>See all</Text></Pressable></View>
+      <View style={{ paddingHorizontal: 20, marginTop: -64, gap: 24 }}>
+        <View style={{ backgroundColor: colors.primary, padding: 24, borderRadius: 20, gap: 16, boxShadow: '0px 10px 18px rgba(6, 60, 57, 0.25)' }}>
+          <View style={{ gap: 4 }}>
+            <Text style={[ui.label, { color: colors.brandSoft }]}>{t('net.balance')}</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit style={{ color: '#FFFFFF', fontFamily: fonts.display, fontSize: 30, lineHeight: 36, letterSpacing: -0.5, fontVariant: ['tabular-nums'] }}>{money(summary?.totals.net_balance ?? 0)}</Text>
+          </View>
+          <View style={{ flexDirection: 'row', gap: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.15)' }}>
+            <Total icon="income" label={t('income')} value={summary?.totals.income ?? 0} />
+            <Total icon="expense" label={t('expenses')} value={summary?.totals.expenses ?? 0} />
+          </View>
         </View>
-        {error ? <Text style={{ color: colors.red, backgroundColor: '#fff0f0', padding: 12, borderRadius: 12 }}>{error}</Text> : null}
-        {busy && !summary ? <ActivityIndicator color={colors.green} /> : transactions.length ? transactions.slice(0, 8).map((item) => <View key={item.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <View style={{ width: 48, height: 48, borderRadius: 12, backgroundColor: '#eef5f4', alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: colors.green, fontSize: 18, fontWeight: '800' }}>{item.category_name.slice(0, 1).toUpperCase()}</Text></View>
-          <View style={{ flex: 1 }}><Text numberOfLines={1} style={{ color: colors.ink, fontWeight: '700', fontSize: 15 }}>{item.description || item.category_name}</Text><Text style={{ color: colors.muted, fontSize: 12, marginTop: 4 }}>{item.category_name} · {item.date}</Text></View>
-          <Text style={{ color: item.category_type === 'INCOME' ? '#0aaf69' : colors.red, fontSize: 15, fontWeight: '800' }}>{item.category_type === 'INCOME' ? '+' : '−'} $ {money(item.amount)}</Text>
-        </View>) : <View style={{ backgroundColor: '#f7f9f9', borderRadius: 16, padding: 22, alignItems: 'center' }}><Text style={{ color: colors.muted }}>No transactions in this month yet.</Text></View>}
 
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 2 }}><Text style={{ color: colors.ink, fontSize: 18, fontWeight: '800' }}>Budget progress</Text><Pressable onPress={() => router.push('/budgets')}><Text style={{ color: colors.green, fontWeight: '700' }}>See all</Text></Pressable></View>
-        {summary?.budgets.length ? summary.budgets.slice(0, 3).map((budget) => {
-          const percent = Math.min(100, Math.max(0, budget.percentage)); const barColor = budget.percentage >= 100 ? colors.red : budget.percentage >= 75 ? '#e7a82b' : colors.green;
-          return <View key={budget.category} style={{ gap: 8 }}><View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><Text style={{ color: colors.ink, fontWeight: '700' }}>{budget.category}</Text><Text style={{ color: colors.muted }}>$ {money(budget.spent)} / {money(budget.limit)}</Text></View><View style={{ height: 8, backgroundColor: '#edf1f1', borderRadius: 9 }}><View style={{ width: `${percent}%`, height: 8, backgroundColor: barColor, borderRadius: 9 }} /></View></View>;
-        }) : <Text style={{ color: colors.muted }}>No budgets set for {formatPeriod(month, year)}.</Text>}
+        {error ? <Notice>{error}</Notice> : null}
+
+        {budgets.length ? <View style={[ui.panel, { gap: 8 }]}>
+          <View style={ui.row}><Text style={[ui.strong, { fontSize: 14 }]}>{t('home.month.budget', { month: monthName(month) })}</Text><Text style={{ color: spent > limit ? colors.danger : colors.success, fontFamily: fonts.semibold, fontSize: 12 }}>{t(spent > limit ? 'home.over' : 'home.left', { amount: money(Math.abs(limit - spent)) })}</Text></View>
+          <Meter percentage={used} color={budgetTone(used).bar} />
+          <View style={ui.row}><Text style={ui.small}>{t('amount.spent', { amount: money(spent) })}</Text><Text style={ui.small}>{t('amount.limit', { amount: money(limit) })}</Text></View>
+        </View> : null}
+
+        <View style={{ gap: 12 }}>
+          <View style={ui.row}><Text accessibilityRole="header" style={ui.heading}>{t('budgets.title')}</Text><Pressable accessibilityRole="link" hitSlop={8} onPress={() => router.push('/budgets')}><Text style={ui.link}>{t('see.all')}</Text></Pressable></View>
+          {budgets.length ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>{budgets.slice(0, 4).map((budget) => {
+            const percentage = Number(budget.percentage);
+            return <View key={budget.category} style={[ui.card, { flexBasis: '45%', flexGrow: 1, gap: 8 }]}>
+              <View style={ui.row}><CategoryTile category={budget.category} size={32} /><Pill percentage={percentage}>{Math.round(percentage)}%</Pill></View>
+              <Text numberOfLines={1} style={[ui.strong, { fontSize: 14 }]}>{category(budget.category)}</Text>
+              <View><Text numberOfLines={1} style={[ui.small, { color: colors.ink, fontFamily: fonts.semibold }]}>{money(budget.spent)}</Text><Text numberOfLines={1} style={ui.small}>{t('home.of', { amount: money(budget.limit) })}</Text></View>
+              <Meter percentage={percentage} color={budgetTone(percentage).bar} />
+            </View>;
+          })}</View> : <Text style={ui.body}>{t('home.no.budgets', { month: `${monthName(month)} ${year}` })}</Text>}
+        </View>
+
+        <View style={{ gap: 4 }}>
+          <View style={[ui.row, { marginBottom: 4 }]}><Text accessibilityRole="header" style={ui.heading}>{t('transactions')}</Text>{transactions.length > PREVIEW_COUNT ? <Pressable accessibilityRole="button" hitSlop={8} onPress={() => setShowAll(!showAll)}><Text style={ui.link}>{showAll ? t('home.less') : t('home.all', { count: transactions.length })}</Text></Pressable> : null}</View>
+          {busy && !summary ? <ActivityIndicator color={colors.primary} /> : visible.length ? visible.map((item) => {
+            const income = item.category_type === 'INCOME';
+            return <View key={item.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 }}>
+              <CategoryTile category={item.category_name} income={income} />
+              <View style={{ flex: 1 }}><Text numberOfLines={1} style={ui.strong}>{nameOf(item)}</Text><Text numberOfLines={1} style={ui.small}>{item.date} · {category(item.category_name)}</Text></View>
+              <Text style={[ui.strong, { color: income ? colors.success : colors.danger, fontVariant: ['tabular-nums'] }]}>{signed(item)}</Text>
+              <DeleteButton label={t('delete.row', { name: nameOf(item) })} onPress={() => setDeleting(item)} />
+            </View>;
+          }) : <View style={[ui.panel, { alignItems: 'center', paddingVertical: 24 }]}><Text style={ui.body}>{t('home.empty')}</Text></View>}
+        </View>
       </View>
     </ScrollView>
+    {deleting ? <ConfirmDelete title={t('delete.transaction')} item={`${nameOf(deleting)} · ${signed(deleting)}`} note={t('delete.subtitle')} onClose={() => setDeleting(null)} onDelete={async () => { await api.deleteTransaction(deleting.id); void load(); }} /> : null}
+    <TabBar active="home" period={{ month, year }} />
+  </View>;
+}
 
-    <View style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: 82, backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: '#f0f1f1', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', paddingBottom: 7 }}>
-      <Pressable onPress={() => router.replace('/dashboard')} style={{ alignItems: 'center', width: 56 }}><Text style={{ fontSize: 25, color: colors.green }}>⌂</Text><Text style={{ fontSize: 10, color: colors.green, fontWeight: '700' }}>Home</Text></Pressable>
-      <Pressable onPress={() => router.push('/statistics')} style={{ alignItems: 'center', width: 56 }}><Text style={{ fontSize: 22, color: '#a9aeae' }}>▥</Text><Text style={{ fontSize: 10, color: '#999' }}>Stats</Text></Pressable>
-      <Pressable onPress={() => router.push({ pathname: '/transaction', params: { month, year } })} style={{ width: 62, height: 62, borderRadius: 31, backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center', marginTop: -38, shadowColor: colors.green, shadowOpacity: 0.25, shadowRadius: 12, elevation: 6 }}><Text style={{ fontSize: 34, color: '#fff', lineHeight: 39 }}>＋</Text></Pressable>
-      <Pressable onPress={() => router.push('/budgets')} style={{ alignItems: 'center', width: 56 }}><Text style={{ fontSize: 22, color: '#a9aeae' }}>▣</Text><Text style={{ fontSize: 10, color: '#999' }}>Budgets</Text></Pressable>
-      <Pressable onPress={() => router.push('/profile')} style={{ alignItems: 'center', width: 56 }}><Text style={{ fontSize: 23, color: '#a9aeae' }}>♙</Text><Text style={{ fontSize: 10, color: '#999' }}>Profile</Text></Pressable>
-    </View>
+function MonthButton({ label, icon, onPress }: { label: string; icon: 'back' | 'next'; onPress: () => void }) {
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={{ width: 36, height: 40, alignItems: 'center', justifyContent: 'center' }}><Icon name={icon} color="#FFFFFF" /></Pressable>;
+}
+
+function Total({ icon, label, value }: { icon: 'income' | 'expense'; label: string; value: string | number }) {
+  // The net balance above already names the currency.
+  const { currency, money, plain } = useCurrency();
+  return <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+    <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' }}><Icon name={icon} size={16} color="#FFFFFF" /></View>
+    <View style={{ flex: 1 }}><Text style={[ui.small, { color: colors.brandSoft }]}>{label}</Text><Text numberOfLines={1} adjustsFontSizeToFit style={[ui.strong, { color: '#FFFFFF', fontVariant: ['tabular-nums'] }]}>{currency.symbol ? money(value) : plain(value)}</Text></View>
   </View>;
 }

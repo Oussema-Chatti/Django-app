@@ -1,48 +1,88 @@
-<div id="dashboard-content">
-<section class="mb-8 flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
-  <div><p class="mb-2 text-sm font-semibold uppercase tracking-widest text-indigo-600">Personal finance</p><h1 class="text-3xl font-bold tracking-tight">Your dashboard</h1><p class="mt-1 text-slate-500">A clear view of your money, month by month.</p></div>
-  <div class="flex flex-wrap gap-2">
+{% load finance %}<div id="dashboard-content">
+<header class="page-header">
+  <div><h1 class="page-title">Overview</h1><p class="page-subtitle">{{ month_name }} {{ year }}</p></div>
+  <div class="flex flex-wrap items-center gap-2">
     <form class="flex items-center gap-2" method="get" action="{% url 'dashboard' %}" hx-get="{% url 'dashboard' %}" hx-target="#dashboard-content" hx-swap="outerHTML" hx-push-url="true">
       <label class="sr-only" for="month">Month</label><select class="field !w-auto" id="month" name="month">{% for n,label in month_choices %}<option value="{{ n }}" {% if month == n %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
       <label class="sr-only" for="year">Year</label><input class="field !w-24" id="year" name="year" type="number" min="1" max="9999" value="{{ year }}">
-      <button class="btn bg-slate-900 text-white hover:bg-slate-700">View</button>
+      <button class="btn btn-tonal">View</button>
     </form>
-    <a class="btn border border-slate-200 bg-white text-slate-700 hover:bg-slate-50" href="{% url 'budgets' %}">Budgets</a>
-    <a class="btn bg-emerald-500 text-white hover:bg-emerald-600" href="{% url 'income_create' %}">＋ Add income</a>
-    <a class="btn border border-slate-200 bg-white text-slate-700 hover:bg-slate-50" href="{% url 'transaction_export' %}?month={{ month }}&amp;year={{ year }}">Export CSV</a>
+    <a class="btn btn-text" href="{% url 'transaction_export' %}?month={{ month }}&amp;year={{ year }}"><span class="icon" aria-hidden="true">download</span>Export CSV</a>
+    <a class="btn btn-primary !hidden lg:!inline-flex" href="#add-transaction"><span class="icon" aria-hidden="true">add</span>Add transaction</a>
   </div>
-</section>
+</header>
 
-<div class="mb-6 grid gap-4 md:grid-cols-3">
-  <article class="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm"><p class="text-sm text-slate-500">Total income</p><p class="mt-2 text-2xl font-bold text-emerald-700">{{ total_income|floatformat:2 }}</p><p class="mt-1 text-xs text-slate-400">{{ month_name }} {{ year }}</p></article>
-  <article class="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm"><p class="text-sm text-slate-500">Total expenses</p><p class="mt-2 text-2xl font-bold text-rose-700">{{ total_expenses|floatformat:2 }}</p><p class="mt-1 text-xs text-slate-400">{{ month_name }} {{ year }}</p></article>
-  <article class="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm"><p class="text-sm text-slate-500">Net balance</p><p class="mt-2 text-2xl font-bold {% if net_balance < 0 %}text-rose-700{% else %}text-slate-900{% endif %}">{{ net_balance|floatformat:2 }}</p><p class="mt-1 text-xs text-slate-400">Income minus expenses</p></article>
-</div>
+<div class="page-body">
+  <section aria-label="Key figures" class="grid items-stretch gap-6 lg:grid-cols-3">
+    <article class="hero-card flex flex-col justify-between gap-4 p-6 shadow-md">
+      <div><h2 class="text-xs font-semibold text-brand-soft">Net balance</h2><p class="tabular mt-1 break-words font-display text-[34px] font-bold leading-[42px] tracking-tight xl:text-[40px]">{% money net_balance %}</p></div>
+      <div class="grid grid-cols-2 gap-3 border-t border-white/15 pt-3">
+        <div><p class="text-xs font-medium text-brand-soft">Income</p><p class="tabular font-display text-lg font-semibold">+{% money total_income %}</p></div>
+        <div><p class="text-xs font-medium text-brand-soft">Expenses</p><p class="tabular font-display text-lg font-semibold">−{% money total_expenses %}</p></div>
+      </div>
+    </article>
 
-<div class="mb-6 grid gap-5 lg:grid-cols-2">
-  <section class="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm"><h2 class="mb-4 text-lg font-bold">Budget progress</h2>
-    {% for item in budget_progress %}<div class="mb-5 last:mb-0"><div class="mb-2 flex justify-between gap-3 text-sm"><span class="font-medium">{{ item.category }}</span><span class="text-slate-500">{{ item.spent|floatformat:2 }} / {{ item.limit|floatformat:2 }} · {{ item.percentage }}%</span></div><div class="h-2.5 overflow-hidden rounded-full bg-slate-100"><div class="h-full rounded-full {% if item.tone == 'red' %}bg-rose-500{% elif item.tone == 'yellow' %}bg-amber-400{% else %}bg-emerald-500{% endif %}" style="width:{{ item.bar_percentage }}%"></div></div></div>
-    {% empty %}<p class="text-sm text-slate-500">No budgets for this month yet. Create one from the Budgets page.</p>{% endfor %}
-  </section>
-  <section class="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm"><h2 class="mb-3 text-lg font-bold">Spending by category</h2><div class="mx-auto max-h-64 max-w-sm"><canvas id="spending-chart" aria-label="Doughnut chart of monthly spending by category"></canvas></div></section>
-</div>
-<section class="mb-6 rounded-2xl border border-slate-100 bg-white p-5 shadow-sm"><h2 class="mb-3 text-lg font-bold">Income vs. expenses</h2><div class="h-64"><canvas id="trend-chart" aria-label="Bar chart of income and expenses over six months"></canvas></div></section>
+    <article class="card flex flex-col justify-between gap-3">
+      <div class="flex items-start justify-between gap-2">
+        <div><h2 class="card-title">{{ month_name }} budget</h2><p class="card-note">{% if budget_progress %}{{ budget_total.percentage }}% of your limits used{% else %}No limits set yet{% endif %}</p></div>
+        {% if budget_progress %}{% if budget_total.left < 0 %}<span class="pill pill-bad">{% money budget_total.over %} over</span>{% else %}<span class="pill pill-good">{% money budget_total.left %} left</span>{% endif %}{% endif %}
+      </div>
+      {% if budget_progress %}
+      <div class="space-y-2">
+        <div class="flex items-baseline justify-between gap-2"><span class="tabular font-display text-[22px] font-semibold">{% money budget_total.spent %}</span><span class="card-note tabular">of {% money budget_total.limit %}</span></div>
+        <div class="meter !h-2.5"><div class="{% if budget_total.percentage >= 100 %}tone-red{% elif budget_total.percentage >= 75 %}tone-yellow{% endif %}" style="width:{{ budget_total.bar_percentage|stringformat:'.1f' }}%"></div></div>
+      </div>
+      {% else %}<a class="btn btn-tonal self-start" href="{% url 'budgets' %}">Create a budget</a>{% endif %}
+    </article>
 
-<div class="grid gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
-  <section class="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-sm"><div class="flex items-center justify-between border-b border-slate-100 px-5 py-4"><div><h2 class="text-lg font-bold">Transactions</h2><p class="text-sm text-slate-500">{{ month_name }} {{ year }}</p></div><span class="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">{{ transactions|length }} entries</span></div>
-    <div class="overflow-x-auto"><table class="w-full text-left text-sm"><thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th class="px-5 py-3">Date</th><th class="px-5 py-3">Category</th><th class="px-5 py-3">Description</th><th class="px-5 py-3 text-right">Amount</th><th class="px-5 py-3"></th></tr></thead><tbody class="divide-y divide-slate-100">
-      {% for tx in transactions %}<tr id="transaction-{{ tx.pk }}"><td class="whitespace-nowrap px-5 py-3 text-slate-500">{{ tx.date|date:"M j, Y" }}</td><td class="whitespace-nowrap px-5 py-3 font-medium">{{ tx.category.name }}<span class="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-500">{{ tx.category.get_type_display }}</span></td><td class="px-5 py-3 text-slate-500">{{ tx.description|default:"—" }}</td><td class="whitespace-nowrap px-5 py-3 text-right font-semibold {% if tx.category.type == 'INCOME' %}text-emerald-700{% else %}text-slate-800{% endif %}">{% if tx.category.type == 'EXPENSE' %}−{% else %}+{% endif %}{{ tx.amount|floatformat:2 }}</td><td class="px-5 py-3 text-right"><button class="text-xs font-medium text-rose-600 hover:text-rose-800" hx-delete="{% url 'transaction_delete' tx.pk %}?month={{ month }}&amp;year={{ year }}" hx-target="#dashboard-content" hx-swap="outerHTML" hx-confirm="Delete this transaction?">Delete</button></td></tr>
-      {% empty %}<tr><td colspan="5" class="px-5 py-10 text-center text-slate-500">No transactions for this month. Add one to get started.</td></tr>{% endfor %}
-    </tbody></table></div>
+    <article class="card flex flex-col gap-3">
+      <div class="flex items-start justify-between gap-2"><div><h2 class="card-title">Budget progress</h2><p class="card-note">{{ budget_progress|length }} active budget{{ budget_progress|length|pluralize }}</p></div><a class="link text-xs" href="{% url 'budgets' %}">Manage</a></div>
+      <div class="max-h-48 space-y-3 overflow-y-auto pr-1" {% if budget_progress|length > 4 %}tabindex="0" role="group" aria-label="Budget progress by category"{% endif %}>
+        {% for item in budget_progress %}<div class="space-y-1"><div class="flex justify-between gap-3 text-sm"><span class="truncate">{{ item.category }}</span><span class="tabular shrink-0 text-xs font-semibold leading-5 text-ink-muted">{% money item.spent %} · {{ item.percentage }}%</span></div><div class="meter"><div class="tone-{{ item.tone }}" style="width:{{ item.bar_percentage|stringformat:'.1f' }}%"></div></div></div>
+        {% empty %}<p class="card-note">Set a monthly limit for a category to follow it here.</p>{% endfor %}
+      </div>
+    </article>
   </section>
-  <section id="add-transaction" class="h-fit scroll-mt-24 rounded-2xl border border-slate-100 bg-white p-5 shadow-sm"><h2 class="text-lg font-bold">Add transaction</h2><p class="mb-4 mt-1 text-sm text-slate-500">Record income or an expense.</p>
-    <form method="post" action="{% url 'transaction_create' %}?month={{ month }}&amp;year={{ year }}" hx-post="{% url 'transaction_create' %}?month={{ month }}&amp;year={{ year }}" hx-target="#dashboard-content" hx-swap="outerHTML" class="space-y-3">{% csrf_token %}
-      {% if transaction_form.non_field_errors %}<div class="text-sm text-rose-600">{{ transaction_form.non_field_errors }}</div>{% endif %}
-      {% for field in transaction_form %}<label class="block text-sm font-medium text-slate-700">{{ field.label }}{{ field }}{% for error in field.errors %}<span class="mt-1 block text-xs text-rose-600">{{ error }}</span>{% endfor %}</label>{% endfor %}
-      <button class="btn w-full bg-indigo-600 text-white hover:bg-indigo-700">Save transaction</button>
-    </form>
-  </section>
+
+  <div class="grid items-start gap-6 lg:grid-cols-12">
+    <div class="flex min-w-0 flex-col gap-6 lg:col-span-7">
+      <section class="card">
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-3"><div><h2 class="card-title">Income and spending trend</h2><p class="card-note">Six months to {{ month_name }}</p></div><span class="pill {% if trend_net < 0 %}pill-bad{% else %}pill-good{% endif %}">{% money trend_net %} net</span></div>
+        <div class="h-56"><canvas id="trend-chart" role="img" aria-label="Line chart of income and expenses over six months"></canvas></div>
+        <details class="mt-3 text-sm"><summary class="link cursor-pointer text-xs">Show as table</summary><table class="mt-2 w-full text-left" id="trend-table"><thead class="text-xs text-ink-muted"><tr><th class="py-1">Month</th><th class="py-1 text-right">Income</th><th class="py-1 text-right">Expenses</th></tr></thead><tbody class="tabular"></tbody></table></details>
+      </section>
+
+      <section class="card">
+        <div class="flex items-center justify-between gap-3"><div><h2 class="card-title">Transactions</h2><p class="card-note">{{ month_name }} {{ year }}</p></div><span class="pill">{{ transactions|length }} entr{{ transactions|length|pluralize:"y,ies" }}</span></div>
+        <ul class="mt-2 divide-y divide-[#E0E3E2]">
+          {% for tx in transactions %}<li id="transaction-{{ tx.pk }}" class="flex items-center gap-3 py-3">
+            <span class="tile {% if tx.category.type == 'INCOME' %}tile-good{% endif %}"><span class="icon" aria-hidden="true">{{ tx.category.name|category_icon }}</span></span>
+            <div class="min-w-0 flex-1"><p class="truncate font-semibold">{{ tx.description|default:tx.category.name }}</p><p class="card-note truncate">{{ tx.date|date:"M j, Y" }} · {{ tx.category.name }} · {{ tx.category.get_type_display }}{% if tx.account %} · {{ tx.account.name }}{% endif %}</p></div>
+            <span class="tabular shrink-0 font-semibold {% if tx.category.type == 'INCOME' %}text-success{% else %}text-danger{% endif %}">{% if tx.category.type == 'EXPENSE' %}−{% else %}+{% endif %}{% money tx.amount %}</span>
+            <button class="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-ink-muted hover:bg-danger-soft hover:text-danger-ink" aria-label="Delete {{ tx.description|default:tx.category.name }}" title="Delete" hx-delete="{% url 'transaction_delete' tx.pk %}?month={{ month }}&amp;year={{ year }}" hx-target="#dashboard-content" hx-swap="outerHTML" hx-confirm="Delete this transaction?"><span class="icon" aria-hidden="true">delete</span></button>
+          </li>
+          {% empty %}<li class="py-10 text-center text-sm text-ink-muted">No transactions for this month. Add one to get started.</li>{% endfor %}
+        </ul>
+      </section>
+    </div>
+
+    <div class="flex min-w-0 flex-col gap-6 lg:col-span-5">
+      <section id="add-transaction" class="card scroll-mt-6"><h2 class="card-title">Add transaction</h2><p class="card-note mb-4">Record income or an expense.</p>
+        <form method="post" action="{% url 'transaction_create' %}?month={{ month }}&amp;year={{ year }}" hx-post="{% url 'transaction_create' %}?month={{ month }}&amp;year={{ year }}" hx-target="#dashboard-content" hx-swap="outerHTML" class="space-y-3">{% csrf_token %}
+          {% include "core/partials/form_fields.html" with form=transaction_form %}
+          <button class="btn btn-primary w-full">Save transaction</button>
+        </form>
+      </section>
+
+      <section class="card"><h2 class="card-title">Spending by category</h2><p class="card-note mb-4">{{ month_name }} {{ year }}</p>
+        <ul class="space-y-3">
+          {% for item in spending_by_category %}<li class="space-y-1"><div class="flex justify-between gap-3 text-sm"><span class="truncate">{{ item.category }}</span><span class="tabular font-semibold">{% money item.total %}</span></div><div class="meter"><div style="width:{{ item.bar_percentage|stringformat:'.1f' }}%"></div></div></li>
+          {% empty %}<li class="card-note">No spending recorded for this month.</li>{% endfor %}
+        </ul>
+      </section>
+    </div>
+  </div>
 </div>
-{{ spending_chart|json_script:"spending-chart-data" }}{{ trend_chart|json_script:"trend-chart-data" }}
+{{ trend_chart|json_script:"trend-chart-data" }}
 {% include "core/partials/chart_scripts.html" %}
 </div>

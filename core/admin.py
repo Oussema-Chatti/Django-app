@@ -1,10 +1,13 @@
 from django.contrib import admin
+
 from .models import (
     BankAccount,
     BankConnection,
     BankTransaction,
     Budget,
     Category,
+    MoneyAccount,
+    PlannedAmount,
     Transaction,
 )
 
@@ -24,6 +27,19 @@ class BudgetAdmin(admin.ModelAdmin):
     date_hierarchy = "month"
 
 
+@admin.register(PlannedAmount)
+class PlannedAmountAdmin(admin.ModelAdmin):
+    list_display = ("category", "amount", "starts")
+    search_fields = ("category__name", "category__user__username")
+
+
+@admin.register(MoneyAccount)
+class MoneyAccountAdmin(admin.ModelAdmin):
+    list_display = ("name", "user", "kind", "bank_name", "starting_balance")
+    list_filter = ("kind",)
+    search_fields = ("name", "user__username")
+
+
 @admin.register(Transaction)
 class TransactionAdmin(admin.ModelAdmin):
     list_display = ("date", "user", "category", "amount", "description")
@@ -35,8 +51,8 @@ class TransactionAdmin(admin.ModelAdmin):
 
 @admin.register(BankConnection)
 class BankConnectionAdmin(admin.ModelAdmin):
-    list_display = ("bank_name", "country", "user", "status", "created_at", "last_synced_at")
-    list_filter = ("status", "country")
+    list_display = ("bank_name", "country", "user", "status", "sync_state", "created_at", "last_synced_at")
+    list_filter = ("status", "sync_state", "country")
     search_fields = ("bank_name", "user__username")
     list_select_related = ("user",)
     readonly_fields = ("session_id",)

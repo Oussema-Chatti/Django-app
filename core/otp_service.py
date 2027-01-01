@@ -4,11 +4,21 @@ import secrets
 from datetime import timedelta
 
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.core.mail import send_mail
 from django.utils import timezone
 from django.utils.crypto import constant_time_compare, salted_hmac
 
 from .models import EmailOTP
+
+
+def users_awaiting_verification():
+    """Return users who signed up but have not verified their email yet.
+
+    An inactive user without an EmailOTP row was deactivated by an admin and
+    must not be able to reactivate the account with a new code.
+    """
+    return get_user_model().objects.filter(is_active=False, email_otp__isnull=False)
 
 
 def issue_email_otp(user):
@@ -41,7 +51,11 @@ def issue_email_otp(user):
             fail_silently=False,
         )
     except Exception:
-        otp.delete()
+        # Keep the row: it marks the account as awaiting verification. Expire
+        # the unsent code and skip the resend cooldown so the user can retry.
+        otp.expires_at = now
+        otp.sent_at = now - timedelta(days=1)
+        otp.save(update_fields=["expires_at", "sent_at"])
         raise
 
 

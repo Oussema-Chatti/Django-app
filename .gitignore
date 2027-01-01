@@ -26,3 +26,13 @@ deploy/ansible/.secrets/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Database backups
+/backups/
+
+# Terraform state and the AWS deployment's keys and passwords
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+/deploy/aws/.local/

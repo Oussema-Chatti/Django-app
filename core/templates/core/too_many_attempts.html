@@ -1,0 +1,10 @@
+{% extends "core/public.html" %}
+{% block title %}Too many attempts · Fintrack{% endblock %}
+{% block content %}
+<div class="card mx-auto max-w-lg sm:!p-8">
+  <span class="tile"><span class="icon" aria-hidden="true">lock_clock</span></span>
+  <h1 class="page-title mt-4">Too many login attempts</h1>
+  <p class="mt-2 text-sm text-ink-muted">For your security, logging in is paused for this network. Please try again later.</p>
+  <a class="btn btn-tonal mt-6" href="{% url 'landing' %}">Back to home</a>
+</div>
+{% endblock %}

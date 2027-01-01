@@ -1,0 +1,7 @@
+<section id="bank-activity"{% if swap_oob %} hx-swap-oob="true"{% endif %} class="card overflow-hidden !p-0">
+  <div class="px-6 py-5"><h2 class="card-title">Imported bank activity</h2><p class="card-note">Showing up to 100 most recent imported entries. These are not included in your overview totals.</p></div>
+  <div class="overflow-x-auto"><table class="data-table"><thead><tr><th>Date</th><th>Bank / account</th><th>Description</th><th>Direction</th><th class="text-right">Amount</th></tr></thead><tbody>
+    {% for item in imported_transactions %}<tr><td class="whitespace-nowrap text-ink-muted">{{ item.booked_on|date:"M j, Y" }}</td><td>{{ item.account.connection.bank_name }}<span class="block text-xs text-ink-muted">{{ item.account.name|default:"Account" }}</span></td><td>{{ item.description|default:"—" }}</td><td>{{ item.get_direction_display }}</td><td class="tabular whitespace-nowrap text-right font-semibold">{{ item.amount|floatformat:"2g" }} {{ item.currency }}</td></tr>
+    {% empty %}<tr><td colspan="5" class="!py-10 text-center text-ink-muted">No bank transactions imported yet.</td></tr>{% endfor %}
+  </tbody></table></div>
+</section>

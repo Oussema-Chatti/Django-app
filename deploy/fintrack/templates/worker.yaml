@@ -1,0 +1,100 @@
+# Runs bank syncs outside web requests. Labelled separately from the web pods so
+# that the Service and Prometheus do not select it.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fintrack-worker
+  labels:
+    {{- include "fintrack.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.worker.replicas }}
+  selector:
+    matchLabels:
+      app: fintrack-worker
+  template:
+    metadata:
+      labels:
+        app: fintrack-worker
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      automountServiceAccountToken: false
+      {{- with .Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      # Time to finish the current sync. An unfinished one is resumed later.
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: worker
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["python", "manage.py", "sync_banks"]
+          envFrom:
+            - secretRef:
+                name: fintrack-env
+          env:
+            - name: POSTGRES_HOST
+              value: fintrack-postgres
+            - name: POSTGRES_PORT
+              value: "5432"
+            - name: SENTRY_RELEASE
+              value: {{ .Values.image.tag | default .Chart.AppVersion | quote }}
+          {{- with .Values.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.worker.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+{{- if .Values.networkPolicy.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: fintrack-worker
+  labels:
+    {{- include "fintrack.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app: fintrack-worker
+  policyTypes:
+    - Ingress
+    - Egress
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: fintrack-postgres
+      ports:
+        - protocol: TCP
+          port: 5432
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+      ports:
+        - protocol: TCP
+          port: 443
+{{- end }}

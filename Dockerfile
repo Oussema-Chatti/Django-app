@@ -2,8 +2,15 @@ FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
+# Threads keep one slow request, such as a bank API call, from blocking others.
+ENV GUNICORN_CMD_ARGS="--threads 8"
 
 WORKDIR /app
+
+# Reads receipt photos in English, French and Arabic.
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-fra tesseract-ocr-ara && \
+    rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt requirements-container.txt ./
 RUN python -m pip install --no-cache-dir -r requirements-container.txt

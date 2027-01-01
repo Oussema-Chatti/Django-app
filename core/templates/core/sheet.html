@@ -1,0 +1,35 @@
+{% extends "core/app.html" %}
+{% load finance %}
+{% block title %}Monthly sheet · Fintrack{% endblock %}
+{% block heading %}Monthly sheet{% endblock %}
+{% block subheading %}Plan your spending once. It repeats every month until you change it.{% endblock %}
+{% block content %}
+<form method="post" class="card max-w-2xl">{% csrf_token %}
+  <h2 class="card-title">How much do you want to spend?</h2>
+  <p class="card-note mb-2">Leave a category empty for no limit. Changes apply from this month on, and past months stay as they were.</p>
+  {% if form.errors %}<div role="alert" class="notice notice-error">Check the amounts below.</div>{% endif %}
+  <div class="divide-y divide-[#E0E3E2]">
+    {% for field in form %}<div class="flex flex-wrap items-center gap-3 py-3">
+      <span class="tile"><span class="icon" aria-hidden="true">{{ field.label|category_icon }}</span></span>
+      <label class="min-w-0 flex-1 truncate font-semibold" for="{{ field.id_for_label }}">{{ field.label }}</label>
+      <div class="w-36">{{ field }}</div>
+      {% for error in field.errors %}<p class="field-error w-full">{{ error }}</p>{% endfor %}
+    </div>{% endfor %}
+  </div>
+  <div class="mt-2 flex items-center justify-between gap-3 border-t border-line pt-4"><span class="font-semibold">Total per month ({{ currency.code }})</span><output id="sheet-total" class="tabular font-display text-[22px] font-semibold"></output></div>
+  <button class="btn btn-primary mt-6 w-full">Save sheet</button>
+</form>
+<script>
+  (() => {
+    const inputs = [...document.querySelectorAll(".sheet-amount")];
+    const total = document.getElementById("sheet-total");
+    const digits = {{ currency.decimals }};
+    const update = () => {
+      const sum = inputs.reduce((value, input) => value + (Number(input.value) || 0), 0);
+      total.textContent = sum.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+    };
+    inputs.forEach((input) => input.addEventListener("input", update));
+    update();
+  })();
+</script>
+{% endblock %}

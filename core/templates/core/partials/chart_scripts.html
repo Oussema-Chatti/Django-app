@@ -1,30 +1,54 @@
 <script>
   (function () {
-    if (window.financeCharts) window.financeCharts.forEach(chart => chart.destroy());
-    const spendingEl = document.getElementById('spending-chart');
-    const trendEl = document.getElementById('trend-chart');
-    const spendingNode = document.getElementById('spending-chart-data');
-    const trendNode = document.getElementById('trend-chart-data');
-    if (!spendingEl || !trendEl || !spendingNode || !trendNode || !window.Chart) return;
-    const spending = JSON.parse(spendingNode.textContent);
-    const trend = JSON.parse(trendNode.textContent);
-    const isFrench = document.documentElement.lang === 'fr';
-    const translatedMonths = {Jan:'janv.',Feb:'févr.',Mar:'mars',Apr:'avr.',May:'mai',Jun:'juin',Jul:'juil.',Aug:'août',Sep:'sept.',Oct:'oct.',Nov:'nov.',Dec:'déc.'};
-    if (isFrench) trend.labels = trend.labels.map(label => translatedMonths[label] || label);
-    const colors = ['#6366f1','#14b8a6','#f59e0b','#f43f5e','#8b5cf6','#06b6d4','#84cc16','#f97316'];
-    window.financeCharts = [
-      new Chart(spendingEl, {type:'doughnut', data:{labels:spending.labels,datasets:[{data:spending.values,backgroundColor:colors,borderWidth:0}]}, options:{responsive:true,maintainAspectRatio:true,plugins:{legend:{position:'bottom'}}}}),
-      new Chart(trendEl, {type:'bar', data:{labels:trend.labels,datasets:[{label:isFrench?'Revenus':'Income',data:trend.income,backgroundColor:'#10b981',borderRadius:5},{label:isFrench?'Dépenses':'Expenses',data:trend.expenses,backgroundColor:'#f43f5e',borderRadius:5}]}, options:{responsive:true,maintainAspectRatio:false,scales:{y:{beginAtZero:true}},plugins:{legend:{position:'bottom'}}}})
-    ];
-    window.updateFintrackCharts = function (language) {
-      const french = language === 'fr';
-      const monthNames = french ? {Jan:'janv.',Feb:'févr.',Mar:'mars',Apr:'avr.',May:'mai',Jun:'juin',Jul:'juil.',Aug:'août',Sep:'sept.',Oct:'oct.',Nov:'nov.',Dec:'déc.'} : { 'janv.':'Jan','févr.':'Feb','mars':'Mar','avr.':'Apr','mai':'May','juin':'Jun','juil.':'Jul','août':'Aug','sept.':'Sep','oct.':'Oct','nov.':'Nov','déc.':'Dec' };
-      const chart = window.financeCharts && window.financeCharts[1];
-      if (!chart) return;
-      chart.data.labels = chart.data.labels.map(label => monthNames[label] || label);
-      chart.data.datasets[0].label = french ? 'Revenus' : 'Income';
-      chart.data.datasets[1].label = french ? 'Dépenses' : 'Expenses';
-      chart.update();
+    const canvas = document.getElementById('trend-chart');
+    const node = document.getElementById('trend-chart-data');
+    if (!canvas || !node) return;
+    const trend = JSON.parse(node.textContent);
+    const {code, symbol, decimals} = trend.currency;
+    const format = value => {
+      const digits = Math.abs(value).toLocaleString('en-US', {minimumFractionDigits: decimals, maximumFractionDigits: decimals});
+      return (value < 0 ? '-' : '') + (symbol ? symbol + digits : `${digits} ${code}`);
     };
+
+    const body = document.querySelector('#trend-table tbody');
+    trend.labels.forEach((label, index) => {
+      const row = body.insertRow();
+      [label, format(trend.income[index]), format(trend.expenses[index])].forEach((text, column) => {
+        const cell = row.insertCell();
+        cell.textContent = text;
+        cell.className = column ? 'py-1 text-right' : 'py-1';
+      });
+    });
+
+    if (!window.Chart) return;
+    if (window.trendChart) window.trendChart.destroy();
+    const line = (label, data, color, fill) => ({
+      label, data, fill, borderColor: color, backgroundColor: color + '1F', borderWidth: 2, tension: 0.35,
+      cubicInterpolationMode: 'monotone', pointRadius: 4, pointHoverRadius: 6,
+      pointBackgroundColor: color, pointBorderColor: '#fff', pointBorderWidth: 2,
+    });
+    const font = {family: '"Instrument Sans", sans-serif', size: 12};
+    window.trendChart = new Chart(canvas, {
+      type: 'line',
+      data: {labels: trend.labels, datasets: [
+        line('Income', trend.income, '#008B7A', true),
+        line('Expenses', trend.expenses, '#C8643C', false),
+      ]},
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        interaction: {mode: 'index', intersect: false},
+        scales: {
+          x: {grid: {display: false}, border: {color: '#E6E9E7'}, ticks: {color: '#3F4948', font}},
+          y: {beginAtZero: true, border: {display: false}, grid: {color: '#E6E9E7'}, ticks: {color: '#3F4948', font, maxTicksLimit: 5}},
+        },
+        plugins: {
+          legend: {position: 'bottom', labels: {color: '#181C1C', font, usePointStyle: true, pointStyle: 'circle', boxHeight: 7,
+            generateLabels: chart => Chart.defaults.plugins.legend.labels.generateLabels(chart).map((item, index) => ({...item, fillStyle: chart.data.datasets[index].borderColor}))}},
+          tooltip: {titleFont: font, bodyFont: font, usePointStyle: true,
+            callbacks: {label: item => ` ${item.dataset.label}: ${format(item.parsed.y)}`,
+              labelColor: item => ({borderColor: item.dataset.borderColor, backgroundColor: item.dataset.borderColor})}},
+        },
+      },
+    });
   })();
 </script>

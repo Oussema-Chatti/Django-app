@@ -1,5 +1,6 @@
 .git
 .venv
+.venv-ansible
 venv
 __pycache__
 *.py[cod]
@@ -17,3 +18,6 @@ node_modules
 *.tsbuildinfo
 .vscode
 .idea
+backups
+# Holds Terraform state, keys and passwords.
+deploy/aws

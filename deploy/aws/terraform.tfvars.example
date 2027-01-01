@@ -1,0 +1,12 @@
+# Copy to terraform.tfvars. Find your address at https://checkip.amazonaws.com
+admin_cidr = "203.0.113.7/32"
+
+# AWS Academy does not allow creating IAM roles. Use the profile your lab has:
+#   aws iam list-instance-profiles --query "InstanceProfiles[].InstanceProfileName"
+# instance_profile_name = "LabInstanceProfile"
+
+# Some labs do not allow ECR either:
+# create_registry = false
+
+# Or Terraform managing S3 buckets. Create one yourself and name it here:
+# backup_bucket = "my-fintrack-backups"

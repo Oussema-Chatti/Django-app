@@ -100,6 +100,28 @@ spec:
               value: fintrack-postgres
             - name: POSTGRES_PORT
               value: "5432"
+            # Lets Prometheus scrape the pod by IP address.
+            - name: DJANGO_POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            - name: DJANGO_NUM_PROXIES
+              value: {{ .Values.trustedProxyCount | quote }}
+            - name: DJANGO_HTTPS
+              value: {{ .Values.https.enabled | quote }}
+            {{- if .Values.https.enabled }}
+            - name: DJANGO_HSTS_SECONDS
+              value: {{ .Values.https.hstsSeconds | int | quote }}
+            # localhost is the Host header used by the probes.
+            - name: DJANGO_ALLOWED_HOSTS
+              value: {{ printf "%s,localhost" (required "https.host is required when https.enabled is true" .Values.https.host) | quote }}
+            {{- end }}
+            {{- if .Values.redis.enabled }}
+            - name: REDIS_URL
+              value: redis://fintrack-redis:6379/0
+            {{- end }}
+            - name: SENTRY_RELEASE
+              value: {{ .Values.image.tag | default .Chart.AppVersion | quote }}
           ports:
             - name: http
               containerPort: {{ .Values.service.port }}

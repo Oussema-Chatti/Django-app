@@ -2,23 +2,28 @@
 
 import calendar
 import csv
+import hmac
+import logging
 import re
+import secrets
 from datetime import date, timedelta
 from decimal import Decimal
 
-from django.contrib.auth import get_user_model
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import DatabaseError, connection
 from django.db import transaction as db_transaction
 from django.db.models import Q, Sum
-from django.contrib import messages
 from django.http import HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
+from .balances import accounts_with_balances
 from .bank_forms import BankConnectForm
-from .bank_sync import sync_connection
+from .bank_jobs import request_sync
+from .categories import ensure_default_categories
+from .currencies import currency_for
 from .enable_banking import (
     EnableBankingError,
     create_session,
@@ -27,9 +32,32 @@ from .enable_banking import (
     list_aspsps,
     start_authorization,
 )
-from .forms import BudgetForm, EmailOTPForm, SignUpForm, TransactionForm
-from .models import BankAccount, BankConnection, BankTransaction, Budget, Category, EmailOTP, Transaction
-from .otp_service import issue_email_otp, verify_email_otp
+from .forms import (
+    BudgetForm,
+    EmailOTPForm,
+    MoneyAccountForm,
+    SheetForm,
+    SignUpForm,
+    TransactionForm,
+)
+from .models import (
+    BankAccount,
+    BankConnection,
+    BankTransaction,
+    Budget,
+    Category,
+    EmailOTP,
+    MoneyAccount,
+    Transaction,
+)
+from .otp_service import (
+    issue_email_otp,
+    users_awaiting_verification,
+    verify_email_otp,
+)
+from .planning import has_sheet, month_budgets, save_sheet, sheet_rows
+
+logger = logging.getLogger(__name__)
 
 
 @require_GET
@@ -47,36 +75,25 @@ def liveness_view(request):
     """Report that the Django process is responding without checking its DB."""
     return JsonResponse({"status": "alive"})
 
-DEFAULT_CATEGORIES = (
-    (Category.Type.INCOME, "Salary"),
-    (Category.Type.INCOME, "Other income"),
-    (Category.Type.EXPENSE, "Housing"),
-    (Category.Type.EXPENSE, "Food"),
-    (Category.Type.EXPENSE, "Transport"),
-    (Category.Type.EXPENSE, "Utilities"),
-    (Category.Type.EXPENSE, "Health"),
-    (Category.Type.EXPENSE, "Shopping"),
-    (Category.Type.EXPENSE, "Other expense"),
-)
-
-
-def ensure_default_categories(user):
-    """Add the starter categories that are missing from a user's account."""
-    existing = set(
-        Category.objects.filter(user=user).values_list("type", "name")
-    )
-    missing = [
-        Category(user=user, type=category_type, name=name)
-        for category_type, name in DEFAULT_CATEGORIES
-        if (category_type, name) not in existing
-    ]
-    Category.objects.bulk_create(missing, ignore_conflicts=True)
-
 
 def landing_view(request):
     if request.user.is_authenticated:
         return redirect("dashboard")
     return render(request, "core/landing.html")
+
+
+def _send_verification_code(request, user, success_message):
+    """Email a code, telling the user to retry if the mail server fails."""
+    try:
+        issue_email_otp(user)
+    except Exception:
+        logger.exception("Could not send a verification email")
+        messages.error(
+            request,
+            "We could not send your verification email. Please request a new code.",
+        )
+    else:
+        messages.success(request, success_message)
 
 
 def signup_view(request):
@@ -89,8 +106,9 @@ def signup_view(request):
         user.is_active = False
         user.save()
         request.session["pending_email_otp_user_id"] = user.pk
-        issue_email_otp(user)
-        messages.success(request, "We sent a six-digit verification code to your email.")
+        _send_verification_code(
+            request, user, "We sent a six-digit verification code to your email."
+        )
         return redirect("verify_email")
 
     return render(request, "core/signup.html", {"form": form})
@@ -100,7 +118,7 @@ def _pending_email_user(request):
     user_id = request.session.get("pending_email_otp_user_id")
     if not user_id:
         return None
-    return get_user_model().objects.filter(pk=user_id, is_active=False).first()
+    return users_awaiting_verification().filter(pk=user_id).first()
 
 
 def verify_email_view(request):
@@ -148,8 +166,9 @@ def resend_email_otp_view(request):
         messages.warning(request, "Please wait a minute before requesting another code.")
         return redirect("verify_email")
 
-    issue_email_otp(user)
-    messages.success(request, "A new verification code was sent to your email.")
+    _send_verification_code(
+        request, user, "A new verification code was sent to your email."
+    )
     return redirect("verify_email")
 
 
@@ -172,11 +191,12 @@ def _monthly_transactions(user, year, month):
         user=user,
         date__year=year,
         date__month=month,
-    ).select_related("category")
+    ).select_related("category", "account")
 
 
 def _dashboard_context(user, year, month):
     ensure_default_categories(user)
+    currency = currency_for(user)
 
     transactions = _monthly_transactions(user, year, month)
     totals = transactions.aggregate(
@@ -203,12 +223,7 @@ def _dashboard_context(user, year, month):
     }
 
     budget_progress = []
-    budgets = Budget.objects.filter(
-        category__user=user,
-        category__type=Category.Type.EXPENSE,
-        month=date(year, month, 1),
-    ).select_related("category")
-    for budget in budgets:
+    for budget in month_budgets(user, year, month):
         spent = spent_by_category.get(budget.category_id, Decimal("0.00"))
         percentage = (
             spent / budget.monthly_limit * 100
@@ -229,6 +244,11 @@ def _dashboard_context(user, year, month):
                 ),
             }
         )
+
+    budget_limit = sum((item["limit"] for item in budget_progress), Decimal("0"))
+    budget_spent = sum((item["spent"] for item in budget_progress), Decimal("0"))
+    budget_percentage = budget_spent / budget_limit * 100 if budget_limit else Decimal("0")
+    largest_spend = max((row["total"] for row in spending_rows), default=Decimal("0"))
 
     trend_months = []
     current_month_index = (year - 1) * 12 + month - 1
@@ -269,19 +289,39 @@ def _dashboard_context(user, year, month):
         "total_expenses": expenses,
         "net_balance": income - expenses,
         "budget_progress": budget_progress,
+        "budget_total": {
+            "limit": budget_limit,
+            "spent": budget_spent,
+            "left": budget_limit - budget_spent,
+            "over": budget_spent - budget_limit,
+            "percentage": round(budget_percentage),
+            "bar_percentage": min(budget_percentage, Decimal("100")),
+        },
         "transactions": transactions,
         "transaction_form": TransactionForm(
             user=user,
             initial={"date": date(year, month, 1)},
         ),
-        "spending_chart": {
-            "labels": [row["category__name"] for row in spending_rows],
-            "values": [float(row["total"]) for row in spending_rows],
-        },
+        "spending_by_category": [
+            {
+                "category": row["category__name"],
+                "total": row["total"],
+                "bar_percentage": row["total"] / largest_spend * 100,
+            }
+            for row in sorted(
+                spending_rows, key=lambda row: row["total"], reverse=True
+            )
+        ],
+        "trend_net": sum(income_values) - sum(expense_values),
         "trend_chart": {
             "labels": trend_labels,
             "income": income_values,
             "expenses": expense_values,
+            "currency": {
+                "code": currency.code,
+                "symbol": currency.symbol,
+                "decimals": currency.decimals,
+            },
         },
     }
 
@@ -327,8 +367,10 @@ def budgets_view(request):
             initial={"month": today.replace(day=1)},
         )
 
-    budgets = list(
+    # This month's limits include the ones from the monthly sheet.
+    budgets = month_budgets(request.user, today.year, today.month) + list(
         Budget.objects.filter(category__user=request.user)
+        .exclude(month=today.replace(day=1))
         .select_related("category")
         .order_by("-month", "category__name")
     )
@@ -357,8 +399,28 @@ def budgets_view(request):
     return render(
         request,
         "core/budgets.html",
-        {"form": form, "budgets": budgets},
+        {"form": form, "budgets": budgets, "has_sheet": has_sheet(request.user)},
     )
+
+
+@login_required
+def sheet_view(request):
+    """Edit the planned spending that repeats every month."""
+    ensure_default_categories(request.user)
+    form = SheetForm(request.POST or None, user=request.user, rows=sheet_rows(request.user))
+    if request.method == "POST" and form.is_valid():
+        save_sheet(request.user, form.amounts())
+        messages.success(request, "Your monthly sheet was saved.")
+        return redirect("budgets")
+    return render(request, "core/sheet.html", {"form": form, "currency": currency_for(request.user)})
+
+
+@login_required
+@require_http_methods(["POST"])
+def delete_budget(request, pk):
+    """Remove a spending limit. Its transactions stay."""
+    get_object_or_404(Budget, pk=pk, category__user=request.user).delete()
+    return redirect("budgets")
 
 
 @login_required
@@ -440,6 +502,7 @@ def export_transactions_csv(request):
     if period is None:
         return HttpResponseBadRequest("Choose a valid month and year.")
 
+    currency = currency_for(request.user)
     year, month = period
     rows = _monthly_transactions(request.user, year, month).order_by(
         "date", "pk"
@@ -449,29 +512,76 @@ def export_transactions_csv(request):
         f'attachment; filename="transactions-{year}-{month:02d}.csv"'
     )
     writer = csv.writer(response)
-    writer.writerow(["Date", "Type", "Category", "Amount", "Description"])
+    writer.writerow(["Date", "Type", "Category", "Amount", "Description", "Account"])
     for transaction in rows:
         writer.writerow(
             [
                 transaction.date.isoformat(),
                 transaction.category.get_type_display(),
                 transaction.category.name,
-                transaction.amount,
+                currency.round(transaction.amount),
                 transaction.description,
+                transaction.account.name if transaction.account else "",
             ]
         )
     return response
 
 
-def _bank_page_context(user, *, country="FI", form=None, bank_error=""):
+@login_required
+def money_accounts_view(request):
+    """List the accounts kept by hand, and add new ones."""
+    form = MoneyAccountForm(request.POST or None, user=request.user)
+    if request.method == "POST" and form.is_valid():
+        account = form.save()
+        messages.success(request, f"{account.name} was added.")
+        return redirect("money_accounts")
+    accounts = accounts_with_balances(request.user)
+    return render(
+        request,
+        "core/accounts.html",
+        {
+            "form": form,
+            "accounts": accounts,
+            "total": sum((account.balance for account in accounts), Decimal("0")),
+        },
+    )
+
+
+@login_required
+def edit_money_account(request, pk):
+    account = get_object_or_404(MoneyAccount, pk=pk, user=request.user)
+    form = MoneyAccountForm(request.POST or None, instance=account, user=request.user)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Your changes were saved.")
+        return redirect("money_accounts")
+    return render(request, "core/account_edit.html", {"form": form})
+
+
+@login_required
+@require_POST
+def delete_money_account(request, pk):
+    """Remove an account. Its transactions stay, without an account."""
+    get_object_or_404(MoneyAccount, pk=pk, user=request.user).delete()
+    messages.success(request, "The account was deleted. Its transactions were kept.")
+    return redirect("money_accounts")
+
+
+def _bank_activity_context(user):
     connections = BankConnection.objects.filter(user=user).prefetch_related("accounts")
-    imported_transactions = BankTransaction.objects.filter(
-        account__connection__user=user
-    ).select_related("account", "account__connection")[:100]
-    context = {
-        "bank_form": form or BankConnectForm(initial={"country": country}),
+    return {
         "bank_connections": connections,
-        "imported_transactions": imported_transactions,
+        "sync_pending": any(item.sync_pending for item in connections),
+        "imported_transactions": BankTransaction.objects.filter(
+            account__connection__user=user
+        ).select_related("account", "account__connection")[:100],
+    }
+
+
+def _bank_page_context(user, *, country="FI", form=None, bank_error=""):
+    context = {
+        **_bank_activity_context(user),
+        "bank_form": form or BankConnectForm(initial={"country": country}),
         "bank_api_configured": is_configured(),
         "aspsps": [],
         "bank_error": bank_error,
@@ -493,6 +603,15 @@ def bank_connections_view(request):
         country = "FI"
     context = _bank_page_context(request.user, country=country)
     return render(request, "core/banks.html", context)
+
+
+@login_required
+@require_GET
+def bank_status_view(request):
+    """Fragment polled by the bank page while a sync is pending."""
+    return render(
+        request, "core/partials/bank_status.html", _bank_activity_context(request.user)
+    )
 
 
 @login_required
@@ -609,14 +728,8 @@ def bank_callback_view(request):
         messages.error(request, str(exc))
         return redirect("bank_connections")
 
-    try:
-        created, updated = sync_connection(bank_connection)
-        messages.success(
-            request,
-            f"Bank connected. Imported {created} new transactions ({updated} refreshed).",
-        )
-    except EnableBankingError as exc:
-        messages.warning(request, f"Bank connected, but the first import did not finish: {exc}")
+    request_sync(bank_connection)
+    messages.success(request, "Bank connected. Your transactions are being imported.")
     return redirect("bank_connections")
 
 
@@ -629,14 +742,8 @@ def bank_sync_view(request, pk):
         user=request.user,
         status="active",
     )
-    try:
-        created, updated = sync_connection(bank_connection)
-        messages.success(
-            request,
-            f"Sync complete: {created} new transactions, {updated} refreshed.",
-        )
-    except EnableBankingError as exc:
-        messages.error(request, f"Could not sync this bank connection: {exc}")
+    if not request_sync(bank_connection):
+        messages.info(request, "This bank is already syncing.")
     return redirect("bank_connections")
 
 
@@ -654,6 +761,7 @@ def bank_disconnect_view(request, pk):
     except EnableBankingError as exc:
         messages.warning(request, f"The local connection was closed; provider revocation returned an error: {exc}")
     bank_connection.status = "disconnected"
-    bank_connection.save(update_fields=["status"])
+    bank_connection.sync_state = BankConnection.SyncState.IDLE
+    bank_connection.save(update_fields=["status", "sync_state"])
     messages.info(request, "Bank connection closed. Previously imported transactions were kept.")
     return redirect("bank_connections")

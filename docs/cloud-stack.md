@@ -13,8 +13,16 @@ network access, and metrics.
 - F5 NGINX Ingress Controller handles incoming HTTP traffic and distributes
   requests to ready Django pods.
 - NetworkPolicies limit app ingress to NGINX and Prometheus, app egress to
-  PostgreSQL, DNS, HTTPS, and SMTP, and PostgreSQL ingress to the app pods.
+  PostgreSQL, Redis, DNS, HTTPS, and SMTP, and PostgreSQL ingress to
+  the app, worker, and backup pods.
 - `django-prometheus` exposes application and database metrics on `/metrics`.
+- Redis shares login rate limits between the Django pods. It is only a cache;
+  logins and signups fail while it is down, so the limits cannot be bypassed.
+- A worker pod runs bank syncs, so a slow bank cannot hold up web requests. Syncs
+  are queued in PostgreSQL. Temporary errors are retried after 1, 5, and 15
+  minutes, and a sync cut off by a crash is resumed after 30 minutes.
+- A backup pod saves the database daily to its own volume. See
+  [backups.md](backups.md) for restoring and for copying backups off the cluster.
 - Prometheus and Grafana are installed with `kube-prometheus-stack`.
 - Ansible runs the local Docker, Helm, and kubectl commands as one repeatable
   deployment workflow.
@@ -77,12 +85,12 @@ controller service listed by `kubectl get svc -n nginx-ingress` if it differs:
 kubectl port-forward --address 0.0.0.0 -n nginx-ingress svc/nginx-ingress-nginx-ingress-controller 8080:80
 ```
 
-Open `http://localhost:8080`. For phone access on the same Wi-Fi, replace
-`localhost` with the computer's LAN IP and set `EXPO_PUBLIC_API_BASE_URL` in
-`mobile/.env` to `http://<computer-lan-ip>:8080` (the app adds `/api/v1` to API
-requests). Add that same LAN IP to `DJANGO_ALLOWED_HOSTS` in `.env`, then rerun
-the playbook so Kubernetes receives the update. Restart Expo after changing its
-environment file. Your firewall must allow inbound traffic on port 8080.
+Open `http://localhost:8080`. To use the phone app with this setup, start Expo
+with `FINTRACK_BACKEND_URL` set; the Expo dev server forwards API requests there:
+
+```powershell
+$env:FINTRACK_BACKEND_URL = "http://localhost:8080"; npm --prefix mobile start
+```
 
 Forward Grafana locally:
 
@@ -105,13 +113,58 @@ kubectl port-forward -n monitoring svc/fintrack-monitoring-kube-prometheus-prome
 ```
 
 The chart prevents public Ingress access to `/metrics`; Prometheus scrapes the
-internal Kubernetes Service directly.
+pods directly by IP address. To check that it works, open
+`http://localhost:9090/targets` with the forward above running: the `fintrack`
+targets should be `UP`.
+
+## Serve over HTTPS
+
+This needs a cluster reachable from the internet on ports 80 and 443, and a
+domain whose DNS record points to the NGINX load balancer address.
+
+1. Install cert-manager:
+
+   ```bash
+   helm upgrade --install cert-manager oci://quay.io/jetstack/charts/cert-manager \
+     --version v1.22.0 --namespace cert-manager --create-namespace \
+     --set crds.enabled=true --wait
+   ```
+
+2. Put your email address in `deploy/cert-manager/cluster-issuer.yaml`, then:
+
+   ```bash
+   kubectl apply -f deploy/cert-manager/cluster-issuer.yaml
+   ```
+
+3. Set `ENABLE_BANKING_REDIRECT_URL` in `.env` to
+   `https://<your-domain>/banks/callback/` and register the same address with
+   Enable Banking.
+4. Deploy with your domain, using the staging issuer first:
+
+   ```bash
+   ansible-playbook -i localhost, deploy/ansible/deploy.yml \
+     -e https_host=<your-domain> -e https_cluster_issuer=letsencrypt-staging
+   ```
+
+5. When `kubectl get certificate -n default` shows `READY=True`, run the command
+   again without the staging option.
+
+Pass `https_host` on every later deployment too, or HTTPS is switched off. Once
+everything works, raise `https.hstsSeconds` to `31536000`.
+
+## Error reporting
+
+Set `SENTRY_DSN` in `.env` and redeploy to report Django errors to Sentry. Only
+the error type, stack trace, route, and version are sent. Error messages, URLs,
+request data, variables, and user details are removed in
+`finance_tracker/sentry.py`.
 
 ## Useful troubleshooting
 
 ```bash
 kubectl get pods -A
 kubectl describe pod -n default <pod-name>
+kubectl logs -n default deploy/fintrack-worker --tail=100
 kubectl logs -n default deploy/fintrack --all-containers=true --tail=100
 kubectl get networkpolicy -n default
 helm status fintrack -n default

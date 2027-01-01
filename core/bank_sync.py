@@ -27,7 +27,8 @@ def _external_id(raw, *, amount, currency, direction, booked_on, description):
         return str(reference)[:255]
     # Some banks omit an immutable reference. A stable digest makes re-syncs
     # idempotent without retaining the raw provider response.
-    fields = [amount, currency, direction, booked_on.isoformat(), description]
+    # Fixed decimal places keep "5" and "5.00" from producing two records.
+    fields = [f"{amount:.4f}", currency, direction, booked_on.isoformat(), description]
     digest = hashlib.sha256(
         json.dumps(fields, ensure_ascii=True, separators=(",", ":")).encode()
     ).hexdigest()
