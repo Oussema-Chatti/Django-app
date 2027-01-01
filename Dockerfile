@@ -7,13 +7,13 @@ ENV GUNICORN_CMD_ARGS="--threads 8"
 
 WORKDIR /app
 
-COPY requirements.txt requirements-container.txt ./
-RUN python -m pip install --no-cache-dir -r requirements-container.txt
-
 # Reads receipt photos in English, French and Arabic.
 RUN apt-get update && \
     apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-fra tesseract-ocr-ara && \
     rm -rf /var/lib/apt/lists/*
+
+COPY requirements.txt requirements-container.txt ./
+RUN python -m pip install --no-cache-dir -r requirements-container.txt
 
 RUN groupadd --system --gid 10001 app && useradd --system --uid 10001 --gid 10001 --create-home app
 
