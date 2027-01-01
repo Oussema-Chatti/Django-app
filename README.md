@@ -40,8 +40,6 @@ cp .env.example .env    # then replace the example secrets
 docker compose up --build
 ```
 
-Open http://localhost:8000. Sign-up codes appear in `docker compose logs web`.
-
 ## 📚 Documentation
 
 - [Deploy to AWS](docs/aws.md)
