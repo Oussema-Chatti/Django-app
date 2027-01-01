@@ -34,8 +34,11 @@ export type Dashboard = {
   month: number; year: number; currency: string;
   totals: { income: string; expenses: string; net_balance: string };
   spending_by_category: { category_id: number; category: string; total: string }[];
-  budgets: { id: number; category: string; spent: string; limit: string; percentage: number }[];
+  // Limits from the monthly sheet have no id.
+  budgets: { id: number | null; category: string; spent: string; limit: string; percentage: number }[];
 };
+/** Planned spending per category, repeated every month. */
+export type Sheet = { saved: boolean; items: { category: number; name: string; custom: boolean; amount: string | null }[] };
 /** What the server could read from a receipt. */
 export type Receipt = { amount: string | null; date: string | null; merchant: string; category: number | null; sure: boolean };
 export type Statistics = {
@@ -177,6 +180,9 @@ export const api = {
     request<Transaction>('/api/v1/transactions/', { method: 'POST', body: JSON.stringify(data) }, true),
   createBudget: (data: { category: number; monthly_limit: string; month: string }) =>
     request<{ id: number }>('/api/v1/budgets/', { method: 'POST', body: JSON.stringify(data) }, true),
+  sheet: () => request<Sheet>('/api/v1/sheet/', {}, true),
+  saveSheet: (items: { category: number; amount: string | null }[]) =>
+    request<Sheet>('/api/v1/sheet/', { method: 'PUT', body: JSON.stringify({ items }) }, true),
   deleteBudget: (id: number) =>
     request<void>(`/api/v1/budgets/${id}/`, { method: 'DELETE' }, true),
   deleteTransaction: (id: number) =>

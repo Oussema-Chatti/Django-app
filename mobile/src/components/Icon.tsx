@@ -24,6 +24,7 @@ const symbols = {
   calendar: { ios: 'calendar', android: 'calendar_month', web: 'calendar_month' },
   language: { ios: 'globe', android: 'language', web: 'language' },
   delete: { ios: 'trash', android: 'delete', web: 'delete' },
+  sheet: { ios: 'calendar', android: 'event_repeat', web: 'event_repeat' },
   scan: { ios: 'qrcode.viewfinder', android: 'qr_code_scanner', web: 'qr_code_scanner' },
   check: { ios: 'checkmark', android: 'check', web: 'check' },
   currency: { ios: 'coloncurrencysign.circle.fill', android: 'currency_exchange', web: 'currency_exchange' },

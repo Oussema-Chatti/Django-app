@@ -6,6 +6,7 @@ urlpatterns = [
     path("", views.landing_view, name="landing"),
     path("dashboard/", views.dashboard_view, name="dashboard"),
     path("budgets/", views.budgets_view, name="budgets"),
+    path("budgets/sheet/", views.sheet_view, name="sheet"),
     path("budgets/<int:pk>/delete/", views.delete_budget, name="budget_delete"),
     path("transactions/income/", views.income_view, name="income_create"),
     path("signup/", views.signup_view, name="signup"),

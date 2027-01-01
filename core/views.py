@@ -31,7 +31,7 @@ from .enable_banking import (
     list_aspsps,
     start_authorization,
 )
-from .forms import BudgetForm, EmailOTPForm, SignUpForm, TransactionForm
+from .forms import BudgetForm, EmailOTPForm, SheetForm, SignUpForm, TransactionForm
 from .models import (
     BankAccount,
     BankConnection,
@@ -46,6 +46,7 @@ from .otp_service import (
     users_awaiting_verification,
     verify_email_otp,
 )
+from .planning import has_sheet, month_budgets, save_sheet, sheet_rows
 
 logger = logging.getLogger(__name__)
 
@@ -213,12 +214,7 @@ def _dashboard_context(user, year, month):
     }
 
     budget_progress = []
-    budgets = Budget.objects.filter(
-        category__user=user,
-        category__type=Category.Type.EXPENSE,
-        month=date(year, month, 1),
-    ).select_related("category")
-    for budget in budgets:
+    for budget in month_budgets(user, year, month):
         spent = spent_by_category.get(budget.category_id, Decimal("0.00"))
         percentage = (
             spent / budget.monthly_limit * 100
@@ -362,8 +358,10 @@ def budgets_view(request):
             initial={"month": today.replace(day=1)},
         )
 
-    budgets = list(
+    # This month's limits include the ones from the monthly sheet.
+    budgets = month_budgets(request.user, today.year, today.month) + list(
         Budget.objects.filter(category__user=request.user)
+        .exclude(month=today.replace(day=1))
         .select_related("category")
         .order_by("-month", "category__name")
     )
@@ -392,8 +390,20 @@ def budgets_view(request):
     return render(
         request,
         "core/budgets.html",
-        {"form": form, "budgets": budgets},
+        {"form": form, "budgets": budgets, "has_sheet": has_sheet(request.user)},
     )
+
+
+@login_required
+def sheet_view(request):
+    """Edit the planned spending that repeats every month."""
+    ensure_default_categories(request.user)
+    form = SheetForm(request.POST or None, user=request.user, rows=sheet_rows(request.user))
+    if request.method == "POST" and form.is_valid():
+        save_sheet(request.user, form.amounts())
+        messages.success(request, "Your monthly sheet was saved.")
+        return redirect("budgets")
+    return render(request, "core/sheet.html", {"form": form, "currency": currency_for(request.user)})
 
 
 @login_required

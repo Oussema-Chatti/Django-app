@@ -52,7 +52,9 @@ A successful response contains the user plus `access` and `refresh` tokens. `POS
 - `GET /api/v1/transactions/?month=11&year=2026` — that month's transactions.
 - `POST /api/v1/transactions/` — create a transaction using `category`, `amount`, `date`, and optional `description`.
 - `DELETE /api/v1/transactions/<id>/` — delete only the signed-in user's transaction.
-- `GET /api/v1/budgets/?month=11&year=2026` — that month's budgets and progress.
+- `GET /api/v1/sheet/` — the monthly sheet: `items` with each expense `category`, its `name`, and `amount` (`null` for no limit). `saved` is false until the first save, when this month's budgets are suggested.
+- `PUT /api/v1/sheet/` — save `{ "items": [{ "category": 3, "amount": "600" }] }`. Amounts repeat from this month on, and past months keep theirs. Categories left out are unchanged. The dashboard's `budgets` include the sheet's limits, with an empty `id`.
+- `GET /api/v1/budgets/?month=11&year=2026` — budgets set for only that month, which replace the sheet's amounts, and their progress.
 - `POST /api/v1/budgets/` — create a budget using an owned expense category, a positive `monthly_limit`, and a `month` date on day 1.
 - `DELETE /api/v1/budgets/<id>/` — delete one of your budgets. Its transactions stay. The dashboard's budgets include their `id`.
 

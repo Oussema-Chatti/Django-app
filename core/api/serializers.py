@@ -195,6 +195,26 @@ class TransactionSerializer(serializers.ModelSerializer):
         return Transaction.objects.create(user=self.context["request"].user, **validated_data)
 
 
+class SheetItemSerializer(serializers.Serializer):
+    category = serializers.IntegerField()
+    amount = serializers.DecimalField(max_digits=11, decimal_places=3, min_value=0, allow_null=True)
+
+
+class SheetSerializer(serializers.Serializer):
+    items = SheetItemSerializer(many=True)
+
+    def validate_items(self, items):
+        user = self.context["request"].user
+        amounts = {item["category"]: item["amount"] for item in items}
+        owned = Category.objects.filter(user=user, type=Category.Type.EXPENSE, pk__in=amounts)
+        if owned.count() != len(items):
+            raise serializers.ValidationError("Choose each of your own expense categories once.")
+        for amount in amounts.values():
+            if amount and (error := amount_error(user, amount)):
+                raise serializers.ValidationError(error)
+        return amounts
+
+
 class BudgetSerializer(serializers.ModelSerializer):
     category_name = serializers.CharField(source="category.name", read_only=True)
     category = serializers.PrimaryKeyRelatedField(queryset=Category.objects.none())

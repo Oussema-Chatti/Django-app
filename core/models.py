@@ -64,6 +64,29 @@ class Budget(models.Model):
         return f"{self.category} — {self.month:%B %Y}"
 
 
+class PlannedAmount(models.Model):
+    """One category's amount in the monthly sheet, from a month onwards."""
+
+    category = models.ForeignKey(Category, on_delete=models.CASCADE, related_name="planned_amounts")
+    # Empty when the category was taken out of the sheet.
+    amount = models.DecimalField(
+        max_digits=11,
+        decimal_places=3,
+        null=True,
+        validators=[MinValueValidator(Decimal("0.01"))],
+    )
+    starts = models.DateField(help_text="The first day of the first month it applies to.")
+
+    class Meta:
+        ordering = ["category__name", "starts"]
+        constraints = [
+            models.UniqueConstraint(fields=["category", "starts"], name="unique_planned_amount_start"),
+        ]
+
+    def __str__(self):
+        return f"{self.category.name}: {self.amount} from {self.starts:%Y-%m}"
+
+
 class Transaction(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="transactions")
     category = models.ForeignKey(Category, on_delete=models.PROTECT, related_name="transactions")

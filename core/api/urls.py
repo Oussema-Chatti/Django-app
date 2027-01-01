@@ -21,5 +21,6 @@ urlpatterns = [
     path("transactions/", views.TransactionListCreateAPIView.as_view(), name="api_transactions"),
     path("transactions/<int:pk>/", views.TransactionDeleteAPIView.as_view(), name="api_transaction_delete"),
     path("budgets/", views.BudgetListCreateAPIView.as_view(), name="api_budgets"),
+    path("sheet/", views.SheetAPIView.as_view(), name="api_sheet"),
     path("budgets/<int:pk>/", views.BudgetDeleteAPIView.as_view(), name="api_budget_delete"),
 ]

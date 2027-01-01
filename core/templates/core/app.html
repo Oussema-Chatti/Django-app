@@ -9,6 +9,7 @@
           <a class="side-link" href="{% url 'dashboard' %}" {% if page == 'dashboard' %}aria-current="page"{% endif %}><span class="icon" aria-hidden="true">home</span>Overview</a>
           <a class="side-link" href="{% url 'income_create' %}" {% if page == 'income_create' %}aria-current="page"{% endif %}><span class="icon" aria-hidden="true">payments</span>Add income</a>
           <a class="side-link" href="{% url 'budgets' %}" {% if page == 'budgets' %}aria-current="page"{% endif %}><span class="icon" aria-hidden="true">flag</span>Budgets</a>
+          <a class="side-link" href="{% url 'sheet' %}" {% if page == 'sheet' %}aria-current="page"{% endif %}><span class="icon" aria-hidden="true">event_repeat</span>Monthly sheet</a>
           <a class="side-link" href="{% url 'bank_connections' %}" {% if page == 'bank_connections' or page == 'bank_connect' %}aria-current="page"{% endif %}><span class="icon" aria-hidden="true">account_balance</span>Bank imports</a>
         </nav>
       </div>
@@ -33,7 +34,7 @@
 
     <nav class="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-line bg-white px-2 py-2 lg:hidden" aria-label="Mobile menu">
       <a class="tab-link" href="{% url 'dashboard' %}" {% if page == 'dashboard' %}aria-current="page"{% endif %}><span class="icon" aria-hidden="true">home</span>Home</a>
-      <a class="tab-link" href="{% url 'budgets' %}" {% if page == 'budgets' %}aria-current="page"{% endif %}><span class="icon" aria-hidden="true">flag</span>Budgets</a>
+      <a class="tab-link" href="{% url 'budgets' %}" {% if page == 'budgets' or page == 'sheet' %}aria-current="page"{% endif %}><span class="icon" aria-hidden="true">flag</span>Budgets</a>
       <a class="-mt-8 grid h-14 w-14 place-items-center rounded-full bg-primary text-white shadow-lg" href="{% url 'dashboard' %}#add-transaction" aria-label="Add transaction"><span class="icon !text-[28px]" aria-hidden="true">add</span></a>
       <a class="tab-link" href="{% url 'income_create' %}" {% if page == 'income_create' %}aria-current="page"{% endif %}><span class="icon" aria-hidden="true">payments</span>Income</a>
       <a class="tab-link" href="{% url 'bank_connections' %}" {% if page == 'bank_connections' or page == 'bank_connect' %}aria-current="page"{% endif %}><span class="icon" aria-hidden="true">account_balance</span>Banks</a>

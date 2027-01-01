@@ -6,6 +6,7 @@ from .models import (
     BankTransaction,
     Budget,
     Category,
+    PlannedAmount,
     Transaction,
 )
 
@@ -23,6 +24,12 @@ class BudgetAdmin(admin.ModelAdmin):
     list_filter = ("month", "category__type")
     search_fields = ("category__name",)
     date_hierarchy = "month"
+
+
+@admin.register(PlannedAmount)
+class PlannedAmountAdmin(admin.ModelAdmin):
+    list_display = ("category", "amount", "starts")
+    search_fields = ("category__name", "category__user__username")
 
 
 @admin.register(Transaction)

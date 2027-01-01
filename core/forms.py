@@ -135,6 +135,30 @@ class BudgetForm(forms.ModelForm):
             raise forms.ValidationError("Choose a valid budget month.") from None
 
 
+class SheetForm(forms.Form):
+    """The monthly sheet, with one optional amount per expense category."""
+
+    def __init__(self, *args, user, rows, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.user = user
+        currency = currency_for(user)
+        for category, amount in rows:
+            self.fields[str(category.pk)] = forms.DecimalField(
+                label=category.name,
+                required=False,
+                min_value=0,
+                max_digits=11,
+                decimal_places=currency.decimals,
+                initial=None if amount is None else currency.round(amount),
+                widget=forms.NumberInput(
+                    attrs={"class": "field sheet-amount text-right", "placeholder": "No limit"}
+                ),
+            )
+
+    def amounts(self):
+        return {int(name): value for name, value in self.cleaned_data.items()}
+
+
 class TransactionForm(forms.ModelForm):
     class Meta:
         model = Transaction

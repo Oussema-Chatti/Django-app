@@ -4,20 +4,25 @@
 {% block heading %}Budgets{% endblock %}
 {% block subheading %}Set a monthly limit for a category and follow your progress.{% endblock %}
 {% block content %}
+{% for message in messages %}<div role="status" class="notice mb-4">{{ message }}</div>{% endfor %}
+<section class="card mb-6 flex flex-wrap items-center gap-4"><span class="tile"><span class="icon" aria-hidden="true">event_repeat</span></span>
+  <div class="min-w-0 flex-1"><h2 class="card-title">Monthly sheet</h2><p class="card-note">{% if has_sheet %}Your planned spending repeats every month until you change it.{% else %}Choose once how much to spend on each category, and it repeats every month.{% endif %}</p></div>
+  <a class="btn btn-tonal" href="{% url 'sheet' %}">{% if has_sheet %}Edit sheet{% else %}Create sheet{% endif %}</a>
+</section>
 <div class="grid items-start gap-6 lg:grid-cols-12">
   <section class="card lg:col-span-7"><h2 class="card-title">Your budgets</h2>
     <ul class="mt-2 divide-y divide-[#E0E3E2]">
       {% for budget in budgets %}<li class="space-y-3 py-4">
-        <div class="flex items-center gap-3"><span class="tile"><span class="icon" aria-hidden="true">{{ budget.category.name|category_icon }}</span></span><div class="min-w-0 flex-1"><h3 class="truncate font-semibold">{{ budget.category.name }}</h3><p class="card-note">{{ budget.month|date:"F Y" }}</p></div>
+        <div class="flex items-center gap-3"><span class="tile"><span class="icon" aria-hidden="true">{{ budget.category.name|category_icon }}</span></span><div class="min-w-0 flex-1"><h3 class="truncate font-semibold">{{ budget.category.name }}</h3><p class="card-note">{{ budget.month|date:"F Y" }}{% if not budget.pk %} · Every month{% elif has_sheet %} · This month only{% endif %}</p></div>
         <span class="pill {% if budget.tone == 'red' %}pill-bad{% elif budget.tone == 'yellow' %}pill-warn{% else %}pill-good{% endif %}">{{ budget.percentage }}% used</span>
-          <form method="post" action="{% url 'budget_delete' budget.pk %}" onsubmit="return confirm('Delete this budget? Your transactions will stay.')">{% csrf_token %}<button class="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-ink-muted hover:bg-danger-soft hover:text-danger-ink" aria-label="Delete the {{ budget.category.name }} budget for {{ budget.month|date:'F Y' }}" title="Delete"><span class="icon" aria-hidden="true">delete</span></button></form></div>
+          {% if budget.pk %}<form method="post" action="{% url 'budget_delete' budget.pk %}" onsubmit="return confirm('Delete this budget? Your transactions will stay.')">{% csrf_token %}<button class="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-ink-muted hover:bg-danger-soft hover:text-danger-ink" aria-label="Delete the {{ budget.category.name }} budget for {{ budget.month|date:'F Y' }}" title="Delete"><span class="icon" aria-hidden="true">delete</span></button></form>{% endif %}</div>
         <div class="meter"><div class="tone-{{ budget.tone }}" style="width:{{ budget.bar_percentage|stringformat:'.1f' }}%"></div></div>
         <div class="card-note tabular flex justify-between gap-2"><span>{% money budget.spent %} spent</span><span>{% money budget.monthly_limit %} limit</span></div>
       </li>
       {% empty %}<li class="py-10 text-center"><span class="tile mx-auto"><span class="icon" aria-hidden="true">flag</span></span><h3 class="mt-3 font-semibold">No budgets yet</h3><p class="card-note mt-1">Create your first monthly spending limit with the form.</p></li>{% endfor %}
     </ul>
   </section>
-  <section class="card lg:col-span-5"><h2 class="card-title">Create a budget</h2><p class="card-note mb-4">Choose a category, amount, and month.</p>
+  <section class="card lg:col-span-5"><h2 class="card-title">{% if has_sheet %}Change one month only{% else %}Create a budget{% endif %}</h2><p class="card-note mb-4">{% if has_sheet %}Set a different limit for one category in one month. Your sheet stays the same.{% else %}Choose a category, amount, and month.{% endif %}</p>
     <form method="post" class="space-y-4">{% csrf_token %}
       {% include "core/partials/form_fields.html" %}
       <button class="btn btn-primary w-full">Create budget</button>

@@ -21,6 +21,14 @@ from core.otp_service import (
     users_awaiting_verification,
     verify_email_otp,
 )
+from core.planning import (
+    has_sheet,
+    month_budgets,
+    save_sheet,
+    sheet_amounts,
+    sheet_rows,
+    this_month,
+)
 from core.receipts import ReceiptUnavailable, read_code, read_photo
 from core.statistics import monthly_history
 from core.throttling import LoginRateThrottle
@@ -34,6 +42,7 @@ from .serializers import (
     EmailOTPSerializer,
     EmailSerializer,
     ReceiptSerializer,
+    SheetSerializer,
     SignUpSerializer,
     TransactionSerializer,
     UserSerializer,
@@ -215,6 +224,8 @@ class CategoryDeleteAPIView(generics.DestroyAPIView):
             raise ValidationError(
                 {"detail": "This category is used by a transaction or budget."}
             )
+        if category.pk in sheet_amounts(self.request.user, this_month()):
+            raise ValidationError({"detail": "Remove this category from your monthly sheet first."})
         category.delete()
 
 
@@ -256,13 +267,10 @@ class DashboardAPIView(APIView):
         spending_map = {row["category_id"]: row["total"] for row in spending}
 
         budgets = []
-        for budget in Budget.objects.filter(
-            category__user=request.user,
-            category__type=Category.Type.EXPENSE,
-            month=date(year, month, 1),
-        ).select_related("category"):
+        for budget in month_budgets(request.user, year, month):
             spent = spending_map.get(budget.category_id, Decimal("0.00"))
             budgets.append({
+                # Empty when the limit comes from the monthly sheet.
                 "id": budget.pk,
                 "category": budget.category.name,
                 "spent": str(spent),
@@ -356,6 +364,32 @@ class TransactionDeleteAPIView(generics.DestroyAPIView):
 
     def get_queryset(self):
         return Transaction.objects.filter(user=self.request.user)
+
+
+class SheetAPIView(APIView):
+    """The planned spending that repeats every month."""
+
+    def get(self, request):
+        ensure_default_categories(request.user)
+        currency = currency_for(request.user)
+        return Response({
+            "saved": has_sheet(request.user),
+            "items": [
+                {
+                    "category": category.pk,
+                    "name": category.name,
+                    "custom": not is_default_category(category),
+                    "amount": None if amount is None else str(currency.round(amount)),
+                }
+                for category, amount in sheet_rows(request.user)
+            ],
+        })
+
+    def put(self, request):
+        serializer = SheetSerializer(data=request.data, context={"request": request})
+        serializer.is_valid(raise_exception=True)
+        save_sheet(request.user, serializer.validated_data["items"])
+        return self.get(request)
 
 
 class BudgetDeleteAPIView(generics.DestroyAPIView):
