@@ -1,0 +1,12 @@
+{% extends "core/app.html" %}
+{% block title %}Edit account · Fintrack{% endblock %}
+{% block heading %}Edit account{% endblock %}
+{% block subheading %}Changing the starting balance also changes the current balance.{% endblock %}
+{% block content %}
+<section class="card mx-auto w-full max-w-xl">
+  <form method="post" class="space-y-4">{% csrf_token %}
+    {% include "core/partials/form_fields.html" %}
+    <div class="flex flex-wrap justify-end gap-2 pt-2"><a class="btn btn-text" href="{% url 'money_accounts' %}">Cancel</a><button class="btn btn-primary">Save changes</button></div>
+  </form>
+</section>
+{% endblock %}

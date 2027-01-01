@@ -87,9 +87,45 @@ class PlannedAmount(models.Model):
         return f"{self.category.name}: {self.amount} from {self.starts:%Y-%m}"
 
 
+class MoneyAccount(models.Model):
+    """A bank account, savings or cash that the user keeps track of by hand.
+
+    It holds no account number, card number or password. Amounts are in the
+    user's own currency, like all others.
+    """
+
+    class Kind(models.TextChoices):
+        CHECKING = "checking", "Checking"
+        SAVINGS = "savings", "Savings"
+        CASH = "cash", "Cash"
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="money_accounts")
+    name = models.CharField(max_length=60)
+    kind = models.CharField(max_length=10, choices=Kind.choices, default=Kind.CHECKING)
+    bank_name = models.CharField(max_length=100, blank=True)
+    # Negative for an overdrawn account.
+    starting_balance = models.DecimalField(max_digits=11, decimal_places=3, default=Decimal("0"))
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [
+            models.UniqueConstraint(fields=["user", "name"], name="unique_user_money_account"),
+        ]
+
+    def __str__(self):
+        return self.name
+
+
 class Transaction(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="transactions")
     category = models.ForeignKey(Category, on_delete=models.PROTECT, related_name="transactions")
+    account = models.ForeignKey(
+        MoneyAccount,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="transactions",
+    )
     amount = models.DecimalField(
         max_digits=11,
         decimal_places=3,
@@ -111,6 +147,8 @@ class Transaction(models.Model):
         super().clean()
         if self.category_id and self.user_id and self.category.user_id != self.user_id:
             raise ValidationError({"category": "Choose one of your own categories."})
+        if self.account_id and self.user_id and self.account.user_id != self.user_id:
+            raise ValidationError({"account": "Choose one of your own accounts."})
 
     def __str__(self):
         return f"{self.date}: {self.category.name} {self.amount}"

@@ -57,7 +57,7 @@
         <ul class="mt-2 divide-y divide-[#E0E3E2]">
           {% for tx in transactions %}<li id="transaction-{{ tx.pk }}" class="flex items-center gap-3 py-3">
             <span class="tile {% if tx.category.type == 'INCOME' %}tile-good{% endif %}"><span class="icon" aria-hidden="true">{{ tx.category.name|category_icon }}</span></span>
-            <div class="min-w-0 flex-1"><p class="truncate font-semibold">{{ tx.description|default:tx.category.name }}</p><p class="card-note truncate">{{ tx.date|date:"M j, Y" }} · {{ tx.category.name }} · {{ tx.category.get_type_display }}</p></div>
+            <div class="min-w-0 flex-1"><p class="truncate font-semibold">{{ tx.description|default:tx.category.name }}</p><p class="card-note truncate">{{ tx.date|date:"M j, Y" }} · {{ tx.category.name }} · {{ tx.category.get_type_display }}{% if tx.account %} · {{ tx.account.name }}{% endif %}</p></div>
             <span class="tabular shrink-0 font-semibold {% if tx.category.type == 'INCOME' %}text-success{% else %}text-danger{% endif %}">{% if tx.category.type == 'EXPENSE' %}−{% else %}+{% endif %}{% money tx.amount %}</span>
             <button class="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-ink-muted hover:bg-danger-soft hover:text-danger-ink" aria-label="Delete {{ tx.description|default:tx.category.name }}" title="Delete" hx-delete="{% url 'transaction_delete' tx.pk %}?month={{ month }}&amp;year={{ year }}" hx-target="#dashboard-content" hx-swap="outerHTML" hx-confirm="Delete this transaction?"><span class="icon" aria-hidden="true">delete</span></button>
           </li>

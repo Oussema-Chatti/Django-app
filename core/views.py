@@ -19,6 +19,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
+from .balances import accounts_with_balances
 from .bank_forms import BankConnectForm
 from .bank_jobs import request_sync
 from .categories import ensure_default_categories
@@ -31,7 +32,14 @@ from .enable_banking import (
     list_aspsps,
     start_authorization,
 )
-from .forms import BudgetForm, EmailOTPForm, SheetForm, SignUpForm, TransactionForm
+from .forms import (
+    BudgetForm,
+    EmailOTPForm,
+    MoneyAccountForm,
+    SheetForm,
+    SignUpForm,
+    TransactionForm,
+)
 from .models import (
     BankAccount,
     BankConnection,
@@ -39,6 +47,7 @@ from .models import (
     Budget,
     Category,
     EmailOTP,
+    MoneyAccount,
     Transaction,
 )
 from .otp_service import (
@@ -182,7 +191,7 @@ def _monthly_transactions(user, year, month):
         user=user,
         date__year=year,
         date__month=month,
-    ).select_related("category")
+    ).select_related("category", "account")
 
 
 def _dashboard_context(user, year, month):
@@ -503,7 +512,7 @@ def export_transactions_csv(request):
         f'attachment; filename="transactions-{year}-{month:02d}.csv"'
     )
     writer = csv.writer(response)
-    writer.writerow(["Date", "Type", "Category", "Amount", "Description"])
+    writer.writerow(["Date", "Type", "Category", "Amount", "Description", "Account"])
     for transaction in rows:
         writer.writerow(
             [
@@ -512,9 +521,50 @@ def export_transactions_csv(request):
                 transaction.category.name,
                 currency.round(transaction.amount),
                 transaction.description,
+                transaction.account.name if transaction.account else "",
             ]
         )
     return response
+
+
+@login_required
+def money_accounts_view(request):
+    """List the accounts kept by hand, and add new ones."""
+    form = MoneyAccountForm(request.POST or None, user=request.user)
+    if request.method == "POST" and form.is_valid():
+        account = form.save()
+        messages.success(request, f"{account.name} was added.")
+        return redirect("money_accounts")
+    accounts = accounts_with_balances(request.user)
+    return render(
+        request,
+        "core/accounts.html",
+        {
+            "form": form,
+            "accounts": accounts,
+            "total": sum((account.balance for account in accounts), Decimal("0")),
+        },
+    )
+
+
+@login_required
+def edit_money_account(request, pk):
+    account = get_object_or_404(MoneyAccount, pk=pk, user=request.user)
+    form = MoneyAccountForm(request.POST or None, instance=account, user=request.user)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Your changes were saved.")
+        return redirect("money_accounts")
+    return render(request, "core/account_edit.html", {"form": form})
+
+
+@login_required
+@require_POST
+def delete_money_account(request, pk):
+    """Remove an account. Its transactions stay, without an account."""
+    get_object_or_404(MoneyAccount, pk=pk, user=request.user).delete()
+    messages.success(request, "The account was deleted. Its transactions were kept.")
+    return redirect("money_accounts")
 
 
 def _bank_activity_context(user):

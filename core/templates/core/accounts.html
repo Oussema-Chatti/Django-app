@@ -1,0 +1,34 @@
+{% extends "core/app.html" %}
+{% load finance %}
+{% block title %}Accounts · Fintrack{% endblock %}
+{% block heading %}Accounts{% endblock %}
+{% block subheading %}Keep track of the money in your bank accounts, savings, and cash.{% endblock %}
+{% block content %}
+{% for message in messages %}<div role="status" class="notice">{{ message }}</div>{% endfor %}
+<div class="grid items-start gap-6 lg:grid-cols-12">
+  <div class="flex min-w-0 flex-col gap-6 lg:col-span-7">
+    {% if accounts %}<section class="hero-card p-6 shadow-md"><h2 class="text-xs font-semibold text-brand-soft">Total balance</h2><p class="tabular mt-1 break-words font-display text-[34px] font-bold leading-[42px] tracking-tight">{% money total %}</p><p class="mt-1 text-xs text-brand-soft">Across {{ accounts|length }} account{{ accounts|length|pluralize }}, as of today</p></section>{% endif %}
+    <section class="card"><h2 class="card-title">Your accounts</h2>
+      <ul class="mt-2 divide-y divide-[#E0E3E2]">
+        {% for account in accounts %}<li class="flex items-center gap-3 py-4">
+          <span class="tile"><span class="icon" aria-hidden="true">{% if account.kind == "cash" %}payments{% elif account.kind == "savings" %}savings{% else %}account_balance{% endif %}</span></span>
+          <div class="min-w-0 flex-1 sm:flex sm:items-center sm:justify-between sm:gap-3"><div class="min-w-0"><h3 class="break-words font-semibold">{{ account.name }}</h3><p class="card-note break-words">{{ account.get_kind_display }}{% if account.bank_name %} · {{ account.bank_name }}{% endif %}</p></div>
+          <span class="tabular mt-1 block shrink-0 sm:mt-0 font-semibold {% if account.balance < 0 %}text-danger{% endif %}">{% money account.balance %}</span></div>
+          <a class="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-ink-muted hover:bg-tint" href="{% url 'money_account_edit' account.pk %}" aria-label="Edit {{ account.name }}" title="Edit"><span class="icon" aria-hidden="true">edit</span></a>
+          <form method="post" action="{% url 'money_account_delete' account.pk %}" onsubmit="return confirm('Delete this account? Its transactions will stay.')">{% csrf_token %}<button class="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-ink-muted hover:bg-danger-soft hover:text-danger-ink" aria-label="Delete {{ account.name }}" title="Delete"><span class="icon" aria-hidden="true">delete</span></button></form>
+        </li>
+        {% empty %}<li class="py-10 text-center"><span class="tile mx-auto"><span class="icon" aria-hidden="true">account_balance</span></span><h3 class="mt-3 font-semibold">No accounts yet</h3><p class="card-note mt-1">Add your first account with the form.</p></li>{% endfor %}
+      </ul>
+    </section>
+  </div>
+  <div class="flex min-w-0 flex-col gap-6 lg:col-span-5">
+    <section class="card"><h2 class="card-title">Add an account</h2><p class="card-note mb-4">Then choose it when you add a transaction, and its balance updates.</p>
+      <form method="post" class="space-y-4">{% csrf_token %}
+        {% include "core/partials/form_fields.html" %}
+        <button class="btn btn-primary w-full">Add account</button>
+      </form>
+    </section>
+    <section class="card"><h2 class="card-title">Import from a bank</h2><p class="card-note mb-4">Connect a supported bank to see its transactions. They do not change the balances on this page.</p><a class="btn btn-tonal" href="{% url 'bank_connections' %}">Bank imports</a></section>
+  </div>
+</div>
+{% endblock %}

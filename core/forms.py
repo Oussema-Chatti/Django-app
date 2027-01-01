@@ -5,7 +5,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
 
 from .currencies import amount_error, currency_for
-from .models import Budget, Category, Transaction
+from .models import Budget, Category, MoneyAccount, Transaction
 
 
 def use_currency(field, user):
@@ -159,12 +159,50 @@ class SheetForm(forms.Form):
         return {int(name): value for name, value in self.cleaned_data.items()}
 
 
+class MoneyAccountForm(forms.ModelForm):
+    class Meta:
+        model = MoneyAccount
+        fields = ["name", "kind", "bank_name", "starting_balance"]
+        labels = {"name": "Account name", "kind": "Type", "bank_name": "Bank (optional)"}
+        help_texts = {
+            "name": "A nickname, such as Everyday account. Do not enter card or account numbers.",
+            "starting_balance": "The balance before the transactions you add to this account.",
+        }
+        widgets = {
+            "name": forms.TextInput(attrs={"class": "field", "autocomplete": "off"}),
+            "kind": forms.Select(attrs={"class": "field"}),
+            "bank_name": forms.TextInput(attrs={"class": "field", "autocomplete": "off"}),
+            "starting_balance": forms.NumberInput(attrs={"class": "field"}),
+        }
+
+    def __init__(self, *args, user, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.user = user
+        use_currency(self.fields["starting_balance"], user)
+        self.initial["starting_balance"] = currency_for(user).round(self.instance.starting_balance)
+
+    def clean_name(self):
+        name = self.cleaned_data["name"]
+        others = MoneyAccount.objects.filter(user=self.user, name__iexact=name)
+        if others.exclude(pk=self.instance.pk).exists():
+            raise forms.ValidationError("You already have an account with this name.")
+        return name
+
+    def clean_starting_balance(self):
+        return clean_amount(self.user, self.cleaned_data["starting_balance"])
+
+    def save(self, commit=True):
+        self.instance.user = self.user
+        return super().save(commit)
+
+
 class TransactionForm(forms.ModelForm):
     class Meta:
         model = Transaction
-        fields = ["category", "amount", "date", "description"]
+        fields = ["category", "account", "amount", "date", "description"]
         widgets = {
             "category": forms.Select(attrs={"class": "field"}),
+            "account": forms.Select(attrs={"class": "field"}),
             "amount": forms.NumberInput(attrs={"class": "field", "step": "0.01", "min": "0.01"}),
             "date": forms.DateInput(attrs={"class": "field", "type": "date"}),
             "description": forms.TextInput(attrs={"class": "field", "placeholder": "Optional note"}),
@@ -175,6 +213,14 @@ class TransactionForm(forms.ModelForm):
         self.user = user
         use_currency(self.fields["amount"], user)
         self.fields["category"].queryset = Category.objects.filter(user=user)
+        accounts = MoneyAccount.objects.filter(user=user)
+        if accounts:
+            self.fields["account"].queryset = accounts
+            self.fields["account"].empty_label = "No account"
+            if len(accounts) == 1:
+                self.initial["account"] = accounts[0].pk
+        else:
+            del self.fields["account"]
         if category_type:
             self.fields["category"].queryset = self.fields["category"].queryset.filter(type=category_type)
             self.fields["category"].label = "Income category" if category_type == Category.Type.INCOME else "Expense category"
