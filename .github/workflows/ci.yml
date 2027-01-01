@@ -195,7 +195,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: docker build --pull --tag fintrack:ci .
+      # The label links the published package to this repository.
+      - run: >-
+          docker build --pull --tag fintrack:ci
+          --label org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }} .
       - name: Check the production settings in the image
         run: >-
           docker run --rm --env DJANGO_SECRET_KEY="$(openssl rand -hex 32)"
@@ -207,3 +210,38 @@ jobs:
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: "1"
+      - name: Save the scanned image for publishing
+        if: github.ref == 'refs/heads/main'
+        run: docker save fintrack:ci | gzip > image.tar.gz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.ref == 'refs/heads/main'
+        with:
+          name: image
+          path: image.tar.gz
+          retention-days: 1
+
+  # Publishes exactly the image that was tested and scanned. Only this job may
+  # write packages.
+  publish:
+    name: Publish image
+    if: github.ref == 'refs/heads/main'
+    needs: [lint, test, mobile, helm, terraform, backup, image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      packages: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image
+      - name: Push to GitHub Container Registry
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/fintrack"
+          echo "$GITHUB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker load --input image.tar.gz
+          for tag in "$GITHUB_SHA" latest; do
+            docker tag fintrack:ci "$image:$tag"
+            docker push "$image:$tag"
+          done
